@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Runs the pinned `just` through mise, reading only this project's mise.toml.
+# Use it when mise is not activated in your shell: `./scripts/just check`.
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MISE_CEILING_PATHS="$(dirname "${root}")"
+export MISE_CEILING_PATHS
+
+# rustup's cargo/rustc proxies are not always on PATH (Homebrew's rustup is
+# keg-only), so add the standard locations that exist.
+for dir in "${HOME}/.cargo/bin" /opt/homebrew/opt/rustup/bin /usr/local/opt/rustup/bin; do
+  if [[ -d "${dir}" ]]; then PATH="${dir}:${PATH}"; fi
+done
+export PATH
+
+exec mise exec --cd "${root}" -- just --justfile "${root}/justfile" "$@"

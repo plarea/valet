@@ -1,0 +1,6 @@
+# Link checking for docs. Offline: only local file links are checked, so
+# `just check` needs no network (see the bootstrap-workspace design, D7).
+offline = true
+include_fragments = "anchor-only"
+# Regular expressions.
+exclude_path = ["^target/", "^docs/notes/", "^openspec/changes/archive/"]

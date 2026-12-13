@@ -1,0 +1,53 @@
+# CI runs the same quality gate as local development: `just ci`.
+# Actions are pinned to commit SHAs; the comment shows the release.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  macos:
+    name: just ci (macOS)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Check out the PR's own head (not GitHub's synthetic merge commit), with
+          # full history, so `committed` checks exactly the PR's commits.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - name: Install Rust toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - name: just ci
+        env:
+          # Commit messages are checked on pull requests only; pushes to main may
+          # contain merge commits created by GitHub.
+          PR_BASE: ${{ github.base_ref }}
+        run: just ci "${PR_BASE:+origin/${PR_BASE}}"
+
+  linux:
+    name: core and cli (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rust toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Build platform-independent crates
+        run: cargo build --locked --package valet-core --package valet-cli
+      - name: Test platform-independent crates
+        run: cargo test --locked --package valet-core --package valet-cli

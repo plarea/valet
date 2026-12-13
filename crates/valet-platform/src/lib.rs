@@ -1,0 +1,7 @@
+//! Platform integration for Valet: traits for hotkeys, the launcher panel,
+//! clipboard, applications and focus, with one implementation per OS.
+
+#![allow(
+    unsafe_code,
+    reason = "native OS bindings require unsafe; this is the only crate that may use it"
+)]

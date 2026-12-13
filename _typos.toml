@@ -1,0 +1,6 @@
+[files]
+extend-exclude = ["target/", "Cargo.lock", "docs/decisions/adr-template.md"]
+
+[default]
+# docs/design.md deliberately shows a misspelled action name in an error-message example.
+extend-ignore-re = ['"brower\.open"']

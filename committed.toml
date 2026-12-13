@@ -1,0 +1,21 @@
+# Conventional Commits; see https://www.conventionalcommits.org
+style = "conventional"
+ignore_author_re = "dependabot"
+merge_commit = false
+# Conventional Commits subjects are lowercase after the type: `feat(core): add item model`.
+subject_capitalized = false
+# The `type(scope): ` prefix counts towards the subject length.
+subject_length = 72
+allowed_types = [
+  "build",
+  "chore",
+  "ci",
+  "docs",
+  "feat",
+  "fix",
+  "perf",
+  "refactor",
+  "revert",
+  "style",
+  "test",
+]

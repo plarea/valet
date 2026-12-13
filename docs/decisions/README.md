@@ -1,0 +1,31 @@
+# Architecture decision records
+
+Decisions are recorded in [MADR 4](https://adr.github.io/madr/) format
+([ADR-0001](0001-use-madr-for-architecture-decisions.md)).
+
+## Adding a decision
+
+1. Copy [`adr-template.md`](adr-template.md) to `NNNN-title-with-dashes.md`,
+   using the next number.
+2. Fill it in, starting with `status: proposed`. The template is MADR 4.0.0, unmodified.
+3. Add it to the index below.
+4. When the decision is made, set `status: accepted` (or `rejected`) and update
+   `date`. To replace a decision, write a new ADR and set the old one to
+   `superseded by ADR-NNNN`.
+
+ADRs record **why** a technical option was chosen. **What** the system does is
+specified in [`/openspec/specs`](../../openspec/specs/)
+([ADR-0002](0002-use-openspec-for-spec-driven-development.md)).
+
+## Index
+
+| ADR | Title | Status |
+| --- | --- | --- |
+| [0001](0001-use-madr-for-architecture-decisions.md) | Use MADR for architecture decision records | accepted |
+| [0002](0002-use-openspec-for-spec-driven-development.md) | Use OpenSpec for spec-driven development | accepted |
+| [0003](0003-rust-with-platform-abstraction.md) | Use Rust, with OS code isolated behind a platform layer | accepted |
+| [0004](0004-json-lines-plugin-protocol.md) | Plugins are executables speaking JSON Lines over stdin/stdout | accepted |
+| [0005](0005-layered-configuration.md) | Layered configuration: protocol, declarative TOML, optional SDKs | accepted |
+| [0006](0006-resolve-login-shell-environment.md) | Run plugins with the user's login shell environment | accepted |
+| [0007](0007-deterministic-tooling.md) | Pinned, scripted tooling with `just` as the single entry point | accepted |
+| [0008](0008-launcher-ui-toolkit.md) | Launcher UI toolkit | proposed |

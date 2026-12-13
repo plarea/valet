@@ -1,0 +1,20 @@
+# Git hooks, installed by `just setup` (ADR-0007). Hooks call the pinned tools
+# through scripts/just, so they work without activating mise.
+
+pre-commit:
+  parallel: true
+  commands:
+    format:
+      run: ./scripts/just fmt-check
+    spelling:
+      run: ./scripts/just --command typos {staged_files}
+
+commit-msg:
+  commands:
+    conventional-commits:
+      run: ./scripts/just --command committed --commit-file {1}
+
+pre-push:
+  commands:
+    check:
+      run: ./scripts/just check

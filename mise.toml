@@ -1,0 +1,24 @@
+# Development tools for Valet, pinned to exact versions.
+# Rust itself is pinned in rust-toolchain.toml and managed by rustup.
+# Install with `mise install` (or `just setup`).
+
+[tools]
+"aqua:casey/just" = "1.59.0"
+"aqua:evilmartians/lefthook" = "2.3.2"
+"aqua:nextest-rs/nextest/cargo-nextest" = "0.9.152"
+"aqua:EmbarkStudios/cargo-deny" = "0.22.3"
+"github:bnjbvr/cargo-machete" = "0.10.1"
+"github:taiki-e/cargo-llvm-cov" = "0.9.4"
+"aqua:tamasfe/taplo" = "0.10.0"
+"aqua:crate-ci/typos" = "1.53.0"
+"aqua:rvben/rumdl" = "0.4.2"
+"aqua:lycheeverse/lychee" = "0.24.2"
+"aqua:koalaman/shellcheck" = "0.12.0"
+"aqua:mvdan/sh" = "3.15.0"
+"aqua:rhysd/actionlint" = "1.7.12"
+"github:editorconfig-checker/editorconfig-checker" = "4.0.2"
+"aqua:crate-ci/committed" = "1.1.12"
+# OpenSpec CLI (validates specs in `just check`). It is an npm package, so Node is
+# pinned here too; Node is used for nothing else.
+node = "24.24.0"
+"npm:@fission-ai/openspec" = "2.2.0"

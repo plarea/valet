@@ -1,0 +1,6 @@
+[global]
+# CLAUDE.md only imports AGENTS.md.
+exclude = ["target", "docs/notes", "openspec/changes/archive", "CLAUDE.md"]
+# MD013 (line length): prose is wrapped by humans and agents inconsistently, and
+# OpenSpec task lines must stay on one line. Not worth enforcing.
+disable = ["MD013"]
