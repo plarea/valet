@@ -1,4 +1,4 @@
-//! Protocol version 1 directives: `notify`, `set-query` and `stay`.
+//! Protocol version 1 directives: `notify`, `set-query`, `stay` and `reload`.
 
 use serde_json::Value;
 
@@ -19,6 +19,9 @@ pub enum ParsedDirective {
     },
     /// Keep the launcher open instead of closing (actions only).
     Stay,
+    /// Keep the launcher open and re-run the current list's source (actions
+    /// only).
+    Reload,
 }
 
 /// Which kind of run a directive came from.
@@ -59,6 +62,7 @@ pub fn parse_directive(
             query: string_field(line, directive, "query", false)?,
         },
         "stay" => ParsedDirective::Stay,
+        "reload" => ParsedDirective::Reload,
         other => {
             return Err(Problem::Warning(Warning {
                 line,
@@ -66,7 +70,8 @@ pub fn parse_directive(
                 field: Some("$valet".to_owned()),
                 message: format!("unknown directive `{other}` is ignored"),
                 hint: Some(
-                    "protocol version 1 defines `notify`, `set-query` and `stay`".to_owned(),
+                    "protocol version 1 defines `notify`, `set-query`, `stay` and `reload`"
+                        .to_owned(),
                 ),
             }));
         }
@@ -184,5 +189,19 @@ mod tests {
             panic!("expected a warning");
         };
         assert_eq!(warning.kind, WarningKind::DirectiveNotAllowed);
+    }
+
+    #[test]
+    fn reload_is_action_only() {
+        let d = directive(&json!({"$valet": "reload"}));
+        assert_eq!(
+            parse_directive(1, &d, RunKind::Action),
+            Ok(ParsedDirective::Reload)
+        );
+        let Err(Problem::Warning(warning)) = parse_directive(1, &d, RunKind::Source) else {
+            panic!("expected a warning");
+        };
+        assert_eq!(warning.kind, WarningKind::DirectiveNotAllowed);
+        assert!(warning.message.contains("`reload`"));
     }
 }

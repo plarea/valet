@@ -389,6 +389,35 @@ async fn action_stays_open() {
 }
 
 #[tokio::test]
+async fn action_reloads() {
+    let sandbox = Sandbox::new();
+    sandbox.script("close", r#"echo '{"$valet": "reload"}'"#);
+    let report = run_action(&sandbox.action(&["close"]), &[item("x")])
+        .await
+        .unwrap();
+    assert_eq!(report.result, ActionResult::Stay);
+    assert!(report.reload);
+    assert_eq!(report.warnings, []);
+}
+
+#[tokio::test]
+async fn items_win_over_reload() {
+    let sandbox = Sandbox::new();
+    sandbox.script(
+        "both",
+        r#"echo '{"id": "a", "title": "A"}'; echo '{"$valet": "reload"}'"#,
+    );
+    let report = run_action(&sandbox.action(&["both"]), &[item("x")])
+        .await
+        .unwrap();
+    assert!(matches!(report.result, ActionResult::Push(ref items) if items.len() == 1));
+    assert!(!report.reload);
+    assert_eq!(report.warnings.len(), 1);
+    assert_eq!(report.warnings[0].line, 2);
+    assert!(report.warnings[0].message.contains("`reload` is ignored"));
+}
+
+#[tokio::test]
 async fn notification_from_an_action() {
     let sandbox = Sandbox::new();
     sandbox.script(

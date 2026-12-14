@@ -378,6 +378,18 @@ fn exec_action_results() {
     assert_eq!(view.notice.unwrap().message, "Shared");
     assert!(session.settled());
 
+    // `reload` on pushed items (no source) only stays open.
+    let effects = session.handle(
+        Event::ActionDone {
+            frame: session.top().id,
+            name: "Refresh".into(),
+            result: Ok(ActionOutcome::reload()),
+        },
+        NOW,
+    );
+    assert_eq!(effects, []);
+    assert_eq!(titles(&session.view(NOW)), ["link"]);
+
     let effects = session.handle(
         Event::ActionDone {
             frame: run.frame,

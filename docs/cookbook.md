@@ -94,7 +94,7 @@ The same without the built-in: a script lists the tabs and the actions call
 it back, so you can change what it shows or does. Copy
 [`cookbook/bin/browser-tabs`](cookbook/bin/browser-tabs) to
 `~/.config/valet/bin/` and make it executable (`chmod +x`). Closing a tab
-closes the launcher.
+keeps the list open without it: the script prints a `reload` directive.
 
 ```toml
 [[command]]

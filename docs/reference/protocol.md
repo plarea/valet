@@ -50,7 +50,12 @@ a single selection). What it prints decides what happens next:
 | --- | --- |
 | Nothing | The launcher closes |
 | One or more items | They are shown as a new list (drill-down); Esc goes back |
+| `{"$valet": "reload"}` and no items | The launcher stays open and runs the list's source again, with the same query (for example after deleting the selected item) |
 | `{"$valet": "stay"}` and no items | The launcher stays open |
+
+Items win over `reload`, which is then ignored with a warning. On a list
+that has no source, such as one an action pushed, `reload` only keeps the
+launcher open.
 
 ```sh
 #!/bin/sh
@@ -69,6 +74,7 @@ Lines with a `"$valet"` key are instructions to Valet rather than items:
 | `notify` | `message`: non-empty string | sources and actions |
 | `set-query` | `query`: string | actions |
 | `stay` | none | actions |
+| `reload` | none | actions |
 
 A malformed directive is reported as an error and ignored. An unknown one, or
 one not allowed in that kind of plugin, is reported as a warning and ignored.

@@ -18,7 +18,7 @@ use std::time::Duration;
 use serde_json::{Map, Value};
 
 use crate::item::Item;
-use crate::jsonl::{Line, LineError, Outcome, Warning};
+use crate::jsonl::{Line, LineError, Outcome, Warning, WarningKind};
 
 pub use directive::{ParsedDirective, Problem as DirectiveProblem, RunKind, parse_directive};
 pub use resolve::resolve_program;
@@ -245,6 +245,8 @@ pub struct ActionReport {
     pub notifications: Vec<String>,
     /// The query from the last `set-query` directive, if any.
     pub set_query: Option<String>,
+    /// Re-run the current list's source (`reload` directive, and no items).
+    pub reload: bool,
     /// Rejected lines.
     pub errors: Vec<LineError>,
     /// Warnings about lines.
@@ -333,10 +335,12 @@ pub async fn run_action(invocation: &Invocation, items: &[Item]) -> Result<Actio
     })?;
     let mut pushed = Vec::new();
     let mut stay = false;
+    let mut reload_line = None;
     let mut report = ActionReport {
         result: ActionResult::Close,
         notifications: Vec::new(),
         set_query: None,
+        reload: false,
         errors: Vec::new(),
         warnings: Vec::new(),
         stderr: String::new(),
@@ -345,7 +349,9 @@ pub async fn run_action(invocation: &Invocation, items: &[Item]) -> Result<Actio
         invocation,
         Some(input),
         process::Stdout::Lines(&mut |line| {
-            match check_directive(line, RunKind::Action).outcome {
+            let line = check_directive(line, RunKind::Action);
+            let number = line.number;
+            match line.outcome {
                 Outcome::Item { item, warnings } => {
                     pushed.push(item);
                     report.warnings.extend(warnings);
@@ -357,6 +363,7 @@ pub async fn run_action(invocation: &Invocation, items: &[Item]) -> Result<Actio
                         }
                         Ok(ParsedDirective::SetQuery { query }) => report.set_query = Some(query),
                         Ok(ParsedDirective::Stay) => stay = true,
+                        Ok(ParsedDirective::Reload) => reload_line = Some(number),
                         // Already checked by `check_directive`.
                         Err(_) => {}
                     }
@@ -370,7 +377,19 @@ pub async fn run_action(invocation: &Invocation, items: &[Item]) -> Result<Actio
     .await?;
     report.stderr = stderr;
     report.result = if !pushed.is_empty() {
+        if let Some(line) = reload_line {
+            report.warnings.push(Warning {
+                line,
+                kind: WarningKind::DirectiveNotAllowed,
+                field: Some("$valet".to_owned()),
+                message: "`reload` is ignored because the action printed items".to_owned(),
+                hint: Some("print either items to show a new list, or `reload`".to_owned()),
+            });
+        }
         ActionResult::Push(pushed)
+    } else if reload_line.is_some() {
+        report.reload = true;
+        ActionResult::Stay
     } else if stay {
         ActionResult::Stay
     } else {

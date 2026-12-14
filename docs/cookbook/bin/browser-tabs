@@ -56,7 +56,10 @@ function run(argv) {
         if (ids.includes(id)) windows[w].tabs.byId(Number(id)).close();
       });
     }
-    return JSON.stringify({ $valet: "notify", message: "Closed tab" });
+    return [
+      JSON.stringify({ $valet: "notify", message: "Closed tab" }),
+      JSON.stringify({ $valet: "reload" }),
+    ].join("\n");
   }
   throw new Error("usage: browser-tabs list|focus|close …");
 }

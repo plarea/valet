@@ -127,7 +127,7 @@ impl Driver {
                         result: report.result,
                         notifications: report.notifications,
                         set_query: report.set_query,
-                        reload: false,
+                        reload: report.reload,
                         paste: false,
                     })
                     .map_err(Failure::from),
