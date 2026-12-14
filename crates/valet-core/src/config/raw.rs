@@ -45,6 +45,8 @@ pub struct ConfigFile {
 pub struct Settings {
     /// The global hotkey that opens the launcher. Default: `alt+space`.
     pub hotkey: Option<KeyChord>,
+    /// Whether installed apps appear in root search. Default: `true`.
+    pub apps_in_root: Option<bool>,
 }
 
 /// An environment variable value.

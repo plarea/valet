@@ -36,6 +36,7 @@ fn main() {
             if cfg!(debug_assertions) && std::env::var_os("VALET_SHOW_ON_START").is_some() {
                 panel::show(&handle);
             }
+            tauri::async_runtime::spawn(engine::start_session(handle.clone()));
             tauri::async_runtime::spawn(engine::load_environment(handle.clone()));
             tauri::async_runtime::spawn(watch::watch(handle));
             Ok(())

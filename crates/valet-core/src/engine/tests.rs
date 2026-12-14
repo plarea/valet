@@ -820,3 +820,112 @@ actions = [{ name = "Expand", exec = ["sh", "-c", "echo '{\"id\":\"b\",\"title\"
     assert_eq!(view.crumbs, ["S", "Expand"]);
     assert_eq!(titles(&view), ["Child of Alpha"]);
 }
+
+fn app(name: &str) -> Item {
+    let mut item = Item::new(
+        ItemId::new(format!("/Applications/{name}.app")).unwrap(),
+        name,
+    );
+    item.subtitle = Some("/Applications".into());
+    item
+}
+
+/// A session whose root list has loaded `apps`.
+fn with_root_apps(apps: Vec<Item>) -> Session {
+    let mut session = session();
+    let effects = session.start();
+    let run = source_run(&effects).clone();
+    assert_eq!(argv(&run), ["builtin:apps"]);
+    session.handle(
+        Event::Items {
+            frame: run.frame,
+            generation: run.generation,
+            items: apps,
+        },
+        NOW,
+    );
+    session.handle(
+        Event::SourceDone {
+            frame: run.frame,
+            generation: run.generation,
+            result: Ok(NOW),
+        },
+        NOW,
+    );
+    session
+}
+
+#[test]
+fn root_apps_appear_when_typing() {
+    let mut session = with_root_apps(vec![app("Clock"), app("Zed")]);
+    let view = session.view(NOW);
+    let labels: Vec<_> = view.sections.iter().map(|s| s.label.as_str()).collect();
+    assert_eq!(labels, ["Commands"]);
+    assert_eq!(view.state, SourceState::Idle);
+
+    session.set_query("cl", NOW);
+    let view = session.view(NOW);
+    let labels: Vec<_> = view.sections.iter().map(|s| s.label.as_str()).collect();
+    assert_eq!(labels, ["Commands", "Applications"]);
+    assert_eq!(titles(&view), ["Clipboard history", "Clock"]);
+    assert_eq!(view.sections[1].rows[0].positions, [0, 1]);
+    assert_eq!(view.primary.as_deref(), Some("Open command"));
+
+    session.move_selection(1);
+    let view = session.view(NOW);
+    assert_eq!(view.primary.as_deref(), Some("Open"));
+    let names: Vec<_> = view.actions.iter().map(|a| a.name.as_str()).collect();
+    assert_eq!(names, ["Open", "Reveal in Finder", "Quit"]);
+
+    let effects = session.enter(NOW);
+    let run = effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::RunAction(run) => Some(run),
+            _ => None,
+        })
+        .expect("an action runs");
+    assert_eq!(
+        run.kind,
+        ActionRunKind::Builtin {
+            name: "app.open".into(),
+            with: None
+        }
+    );
+    assert_eq!(run.items, [app("Clock")]);
+    assert!(effects.contains(&Effect::SaveFrecency));
+    assert!(
+        session
+            .frecency()
+            .value(ROOT_NAMESPACE, "/Applications/Clock.app", NOW)
+            > 0.0
+    );
+}
+
+#[test]
+fn root_apps_failure_is_quiet() {
+    let mut session = session();
+    let run = source_run(&session.start()).clone();
+    session.handle(
+        Event::SourceDone {
+            frame: run.frame,
+            generation: run.generation,
+            result: Err(Failure::new(
+                "builtin:apps is not available on this platform",
+            )),
+        },
+        NOW,
+    );
+    session.set_query("cl", NOW);
+    let view = session.view(NOW);
+    assert!(view.banner.is_none());
+    assert!(!view.busy);
+    assert_eq!(titles(&view), ["Clipboard history"]);
+}
+
+#[test]
+fn root_apps_can_be_turned_off() {
+    let config = format!("[settings]\napps_in_root = false\n{CONFIG}");
+    let mut session = Session::new(load(&config), env(), Frecency::new(), None, NOW);
+    assert_eq!(session.start(), []);
+}

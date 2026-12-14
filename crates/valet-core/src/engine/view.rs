@@ -157,6 +157,42 @@ pub struct Notice {
     pub message: String,
 }
 
+fn item_row(item: &crate::item::Item, ranked: &crate::ranking::Ranked) -> Row {
+    Row {
+        id: item.id.as_str().to_owned(),
+        title: item.title.clone(),
+        subtitle: item.subtitle.clone(),
+        positions: ranked.positions.clone(),
+        keyword: None,
+        keys: Vec::new(),
+        icon: item.icon.clone(),
+    }
+}
+
+/// The root list's rows split into `Commands` and `Applications` (ranked
+/// commands come first, then apps, whose indices start at `commands`).
+fn root_sections(
+    mut rows: Vec<Row>,
+    commands: usize,
+    ranked: &[crate::ranking::Ranked],
+) -> Vec<Section> {
+    let split = ranked
+        .iter()
+        .take(rows.len())
+        .take_while(|ranked| ranked.index < commands)
+        .count();
+    let apps = rows.split_off(split);
+    [("Commands", rows), ("Applications", apps)]
+        .into_iter()
+        .filter(|(_, rows)| !rows.is_empty())
+        .map(|(label, rows)| Section {
+            label: label.to_owned(),
+            dimmed: false,
+            rows,
+        })
+        .collect()
+}
+
 /// `just now`, `5 min ago`, `2 h ago`, `3 d ago`.
 #[must_use]
 pub fn ago(now: u64, then: u64) -> String {
@@ -221,6 +257,8 @@ impl Session {
         let selected = (!rows.is_empty()).then_some(frame.selected);
         let sections = if rows.is_empty() {
             Vec::new()
+        } else if at_root {
+            root_sections(rows, self.config.commands.len(), &frame.ranked)
         } else {
             vec![Section {
                 label: section_label.to_owned(),
@@ -250,11 +288,17 @@ impl Session {
             selected,
             matched: frame.ranked.len(),
             total,
-            state: frame.state.clone(),
-            busy: matches!(
-                frame.state,
-                SourceState::Loading | SourceState::Streaming | SourceState::Refreshing { .. }
-            ),
+            // The root list's apps load quietly.
+            state: if at_root {
+                SourceState::Idle
+            } else {
+                frame.state.clone()
+            },
+            busy: !at_root
+                && matches!(
+                    frame.state,
+                    SourceState::Loading | SourceState::Streaming | SourceState::Refreshing { .. }
+                ),
             status: self.status(now),
             primary: self.primary(),
             palette: self.palette.as_ref().map(|palette| PaletteView {
@@ -277,7 +321,10 @@ impl Session {
             .iter()
             .take(limit)
             .filter_map(|ranked| {
-                if at_root {
+                if at_root && ranked.index >= self.config.commands.len() {
+                    let item = frame.items.get(ranked.index - self.config.commands.len())?;
+                    Some(item_row(item, ranked))
+                } else if at_root {
                     let command = self.config.commands.get(ranked.index)?;
                     Some(Row {
                         id: command.id.clone(),
@@ -292,16 +339,10 @@ impl Session {
                         icon: command.icon.clone(),
                     })
                 } else {
-                    let item = frame.items.get(ranked.index)?;
-                    Some(Row {
-                        id: item.id.as_str().to_owned(),
-                        title: item.title.clone(),
-                        subtitle: item.subtitle.clone(),
-                        positions: ranked.positions.clone(),
-                        keyword: None,
-                        keys: Vec::new(),
-                        icon: item.icon.clone(),
-                    })
+                    frame
+                        .items
+                        .get(ranked.index)
+                        .map(|item| item_row(item, ranked))
                 }
             })
             .collect()
@@ -326,7 +367,7 @@ impl Session {
 
     fn primary(&self) -> Option<String> {
         let frame = self.top();
-        if matches!(frame.kind, FrameKind::Root) {
+        if matches!(frame.kind, FrameKind::Root) && self.selected_item().is_none() {
             return (!frame.ranked.is_empty()).then(|| "Open command".to_owned());
         }
         let enter = crate::config::KeyChord::enter();
@@ -398,6 +439,9 @@ impl Session {
 
     fn banner(&self, now: u64) -> Option<Banner> {
         let frame = self.top();
+        if matches!(frame.kind, FrameKind::Root) {
+            return None;
+        }
         let SourceState::Failed { failure, cached_at } = &frame.state else {
             return None;
         };

@@ -76,6 +76,9 @@ fn resolve_main_tables(check: &mut Checker<'_>, config: &mut Config) {
                 if let Some(hotkey) = &settings.get_ref().hotkey {
                     config.hotkey = hotkey.clone();
                 }
+                if let Some(apps_in_root) = settings.get_ref().apps_in_root {
+                    config.apps_in_root = apps_in_root;
+                }
             } else {
                 check.report(
                     index,
@@ -412,8 +415,10 @@ fn resolve_actions(
     actions
 }
 
-/// The default actions of built-in source `source`.
-fn default_actions(source: &str) -> Vec<Action> {
+/// The actions a command with built-in source `source` (without the
+/// `builtin:` prefix) gets when it has no `actions`; empty when it has none.
+#[must_use]
+pub fn default_actions(source: &str) -> Vec<Action> {
     builtins::default_actions(source)
         .iter()
         .filter_map(|default| {

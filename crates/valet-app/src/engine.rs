@@ -118,6 +118,8 @@ impl AppState {
             self.paths.plugins(),
             unix_now(),
         );
+        let effects = engine.session.start();
+        engine.driver.execute(effects);
     }
 }
 
@@ -156,6 +158,19 @@ pub fn apply(app: &AppHandle, engine: &mut Engine, effects: Vec<Effect>) {
         panel::hide(app);
     }
     emit(app, engine);
+}
+
+/// Loads the root list's apps (after the state is managed, inside the async
+/// runtime, which the driver needs).
+#[allow(
+    clippy::unused_async,
+    reason = "spawned so it runs inside the runtime the driver spawns onto"
+)]
+pub async fn start_session(app: AppHandle) {
+    let state = app.state::<AppState>();
+    let mut engine = state.lock();
+    let effects = engine.session.start();
+    apply(&app, &mut engine, effects);
 }
 
 /// Sends the current view to the frontend.

@@ -94,6 +94,8 @@ pub struct Session {
     pub(super) palette: Option<Palette>,
     pub(super) notice: Option<Notice>,
     actions_in_flight: usize,
+    /// The actions of an app selected in the root list.
+    root_actions: Vec<Action>,
 }
 
 impl Session {
@@ -117,11 +119,40 @@ impl Session {
             palette: None,
             notice: None,
             actions_in_flight: 0,
+            root_actions: crate::config::default_actions("apps"),
         };
         let root = session.new_frame(FrameKind::Root, Vec::new(), String::new());
         session.stack.push(root);
         session.rerank(now);
         session
+    }
+
+    /// The effects that load the root list's apps (when `apps_in_root` is
+    /// on). The launcher calls this once after [`Self::new`].
+    pub fn start(&mut self) -> Vec<Effect> {
+        if !self.config.apps_in_root {
+            return Vec::new();
+        }
+        let root = &mut self.stack[0];
+        root.generation += 1;
+        root.items.clear();
+        root.pending = None;
+        root.state = SourceState::Loading;
+        vec![Effect::RunSource(SourceRun {
+            frame: root.id,
+            generation: root.generation,
+            command: ROOT_NAMESPACE.to_owned(),
+            delay: Duration::ZERO,
+            kind: SourceRunKind::Builtin {
+                name: "apps".to_owned(),
+                request: SourceRequest {
+                    command: ROOT_NAMESPACE.to_owned(),
+                    query: None,
+                    args: serde_json::Map::new(),
+                },
+            },
+            cache: None,
+        })]
     }
 
     /// Recorded uses, for saving after [`Effect::SaveFrecency`].
@@ -220,7 +251,24 @@ impl Session {
                         frecency: self.frecency.value(ROOT_NAMESPACE, &command.id, now),
                     })
                     .collect();
-                rank(&candidates, &frame.query)
+                let mut ranked = rank(&candidates, &frame.query);
+                if !frame.query.is_empty() {
+                    let offset = self.config.commands.len();
+                    let apps: Vec<Candidate<'_>> = frame
+                        .items
+                        .iter()
+                        .map(|item| Candidate {
+                            title: &item.title,
+                            keywords: &item.keywords,
+                            frecency: self.frecency.value(ROOT_NAMESPACE, item.id.as_str(), now),
+                        })
+                        .collect();
+                    ranked.extend(rank(&apps, &frame.query).into_iter().map(|mut app| {
+                        app.index += offset;
+                        app
+                    }));
+                }
+                ranked
             }
             kind if kind.is_query_source() => frame
                 .items
@@ -252,14 +300,16 @@ impl Session {
         frame.selected = frame.selected.min(frame.ranked.len().saturating_sub(1));
     }
 
-    /// The selected item of the top frame (not for the root list).
+    /// The selected item of the top frame; in the root list, the selected
+    /// app (commands are not items).
     #[must_use]
     pub fn selected_item(&self) -> Option<&Item> {
         let frame = self.top();
-        if matches!(frame.kind, FrameKind::Root) {
-            return None;
-        }
         let ranked = frame.ranked.get(frame.selected)?;
+        if matches!(frame.kind, FrameKind::Root) {
+            let index = ranked.index.checked_sub(self.config.commands.len())?;
+            return frame.items.get(index);
+        }
         frame.items.get(ranked.index)
     }
 
@@ -351,7 +401,7 @@ impl Session {
                 .map(|(index, _)| *index);
             return index.map_or_else(Vec::new, |index| self.run_action(index, now));
         }
-        if self.at_root() {
+        if self.at_root() && self.selected_item().is_none() {
             let query = String::new();
             return self.open_selected_command(&query, now);
         }
@@ -619,9 +669,17 @@ impl Session {
 
     // ----- actions ----------------------------------------------------------
 
-    /// The actions of the top frame's command; empty at the root list.
+    /// The actions of the top frame's command; at the root list, the app
+    /// actions when an app is selected, else none.
     #[must_use]
     pub fn actions(&self) -> &[Action] {
+        if self.at_root() {
+            return if self.selected_item().is_some() {
+                &self.root_actions
+            } else {
+                &[]
+            };
+        }
         self.top()
             .kind
             .command()
@@ -643,7 +701,12 @@ impl Session {
         let Some(item) = self.selected_item().cloned() else {
             return Vec::new();
         };
-        let command = self.top().kind.command().unwrap_or_default().to_owned();
+        let command = self
+            .top()
+            .kind
+            .command()
+            .unwrap_or(ROOT_NAMESPACE)
+            .to_owned();
         self.frecency.record(&command, item.id.as_str(), now);
         let mut effects = vec![Effect::SaveFrecency];
         let context = serde_json::to_value(&item).unwrap_or(Value::Null);

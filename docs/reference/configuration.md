@@ -62,6 +62,7 @@ item = { id = "{{url}}", title = "#{{number}} {{title}}" }
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `hotkey` | `"alt+space"` | Global key chord that opens the launcher |
+| `apps_in_root` | `true` | Show installed apps (`builtin:apps`) under "Applications" when typing in root search |
 
 ## `[env]`
 

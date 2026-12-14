@@ -22,6 +22,7 @@ use serde_json::{Map, Value};
 
 pub use duration::{DurationError, HumanDuration};
 pub use keys::{KeyChord, KeyChordError, Modifiers};
+pub use resolve::default_actions;
 
 use crate::item::Icon;
 use crate::template::Template;
@@ -133,6 +134,8 @@ pub struct Config {
     pub files: Vec<PathBuf>,
     /// The launcher hotkey.
     pub hotkey: KeyChord,
+    /// Whether installed apps appear in root search (`[settings] apps_in_root`).
+    pub apps_in_root: bool,
     /// `[env]`, values unexpanded, arrays joined with `:`.
     pub env: BTreeMap<String, String>,
     /// Commands, in file order.
@@ -153,6 +156,7 @@ impl Config {
             dir,
             files: Vec::new(),
             hotkey: DEFAULT_HOTKEY.parse().expect("the default hotkey is valid"),
+            apps_in_root: true,
             env: BTreeMap::new(),
             commands: Vec::new(),
             sources: BTreeMap::new(),
