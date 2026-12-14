@@ -314,9 +314,11 @@ window.addEventListener(
     let input = null;
     switch (text) {
       case "up":
+      case "ctrl+p":
         input = { type: "move", delta: -1 };
         break;
       case "down":
+      case "ctrl+n":
         input = { type: "move", delta: 1 };
         break;
       case "enter":

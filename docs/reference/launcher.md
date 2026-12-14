@@ -21,7 +21,7 @@ builds, `VALET_SHOW_ON_START=1` shows the panel at startup.
 | `settings.hotkey` (default ⌥Space) | Show the launcher at the root list, or hide it |
 | A command's `hotkey` | Show the launcher with that command open |
 | Typing | Search; at the root list, `<keyword>` opens the command with that keyword, and `<quicklink keyword> <term>` (e.g. `npm react`) offers to search for the term |
-| ↑ ↓ | Move the selection |
+| ↑ ↓ or ⌃P ⌃N | Move the selection (also in the action palette) |
 | ↵ | Run the Enter action (at the root list: open the command) |
 | ⇥ | Open the selected command with the current query |
 | ⌘K | Open or close the action palette |
