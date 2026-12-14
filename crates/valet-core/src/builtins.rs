@@ -151,6 +151,10 @@ pub fn default_actions(source: &str) -> &'static [DefaultAction] {
                 key: "enter",
             },
             DefaultAction {
+                action: "clipboard.paste",
+                key: "cmd+enter",
+            },
+            DefaultAction {
                 action: "clipboard.pin",
                 key: "cmd+p",
             },

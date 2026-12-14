@@ -361,6 +361,7 @@ fn exec_action_results() {
         notifications: vec!["Shared".into()],
         set_query: None,
         reload: false,
+        paste: false,
     };
     let effects = session.handle(
         Event::ActionDone {
@@ -968,4 +969,18 @@ fn reload_outcome_reruns_the_source_and_keeps_position() {
     let view = session.view(NOW);
     assert_eq!(titles(&view), ["valet", "valet-cookbook", "intervals"]);
     assert_eq!(view.selected, Some(2));
+}
+
+#[test]
+fn paste_outcome_closes_then_pastes() {
+    let (mut session, run) = opened_repos();
+    let effects = session.handle(
+        Event::ActionDone {
+            frame: run.frame,
+            name: "Paste".into(),
+            result: Ok(ActionOutcome::paste()),
+        },
+        NOW,
+    );
+    assert_eq!(effects, [Effect::Close, Effect::Paste]);
 }

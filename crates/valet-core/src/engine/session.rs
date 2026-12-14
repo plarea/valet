@@ -828,6 +828,9 @@ impl Session {
             let index = self.stack.len() - 1;
             return self.start_source(index, Duration::ZERO, true);
         }
+        if outcome.paste {
+            return vec![Effect::Close, Effect::Paste];
+        }
         match outcome.result {
             ActionResult::Close => vec![Effect::Close],
             ActionResult::Stay => Vec::new(),

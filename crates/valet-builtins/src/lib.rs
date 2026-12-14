@@ -43,6 +43,9 @@ impl Programs {
 pub struct Provider {
     programs: Option<Programs>,
     history: Option<PathBuf>,
+    /// Whether the host can send ⌘V after closing (the launcher can, the
+    /// CLI cannot).
+    paste: bool,
 }
 
 impl Provider {
@@ -52,6 +55,7 @@ impl Provider {
         Self {
             programs: Programs::system(),
             history: valet_core::config::data_dir().map(|dir| dir.join(clipboard::FILE_NAME)),
+            paste: false,
         }
     }
 
@@ -61,6 +65,7 @@ impl Provider {
         Self {
             programs: Some(programs),
             history: None,
+            paste: false,
         }
     }
 
@@ -68,6 +73,13 @@ impl Provider {
     #[must_use]
     pub fn with_history(mut self, path: PathBuf) -> Self {
         self.history = Some(path);
+        self
+    }
+
+    /// The same built-ins in a host that handles [`ActionOutcome::paste`].
+    #[must_use]
+    pub fn with_paste(mut self) -> Self {
+        self.paste = true;
         self
     }
 
@@ -177,8 +189,25 @@ impl Builtins for Provider {
         let name = name.to_owned();
         let programs = self.programs.clone();
         let history = self.history.clone();
+        let can_paste = self.paste;
         Box::pin(async move {
             match name.as_str() {
+                "paste" | "clipboard.paste" => {
+                    if !can_paste {
+                        return Err(Failure::new(format!(
+                            "builtin:{name} works only in the launcher"
+                        )));
+                    }
+                    let programs = programs.ok_or_else(|| unsupported(&name))?;
+                    let text = if name == "paste" {
+                        value(with, &items, |item| item.title.as_str())?
+                    } else {
+                        with.or_else(|| clipboard::text(&items))
+                            .ok_or_else(|| Failure::new("no item to act on"))?
+                    };
+                    run(programs.copy, Vec::new(), Some(text)).await?;
+                    return Ok(ActionOutcome::paste());
+                }
                 "clipboard.pin" | "clipboard.delete" => {
                     let history = open_history(history)?;
                     for id in clipboard::ids(&items)? {

@@ -133,6 +133,9 @@ pub enum Effect {
     SaveFrecency,
     /// Re-resolve the plugin environment (`builtin:reload-environment`).
     ReloadEnvironment,
+    /// Send ⌘V to the app that was active before the launcher; follows
+    /// [`Effect::Close`] (`builtin:paste`).
+    Paste,
 }
 
 /// A source run.
@@ -236,6 +239,8 @@ pub struct ActionOutcome {
     /// Rerun the frame's source (built-in actions that change it, e.g.
     /// deleting a clipboard entry).
     pub reload: bool,
+    /// Close, then paste the clipboard into the previous app.
+    pub paste: bool,
 }
 
 impl ActionOutcome {
@@ -247,6 +252,16 @@ impl ActionOutcome {
             notifications: Vec::new(),
             set_query: None,
             reload: false,
+            paste: false,
+        }
+    }
+
+    /// Close the launcher and paste.
+    #[must_use]
+    pub fn paste() -> Self {
+        Self {
+            paste: true,
+            ..Self::close()
         }
     }
 

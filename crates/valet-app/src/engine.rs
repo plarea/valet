@@ -85,7 +85,7 @@ impl AppState {
         }
         let (tx, rx) = mpsc::unbounded_channel();
         let driver = Driver::new(
-            Arc::new(valet_builtins::Provider::new()),
+            Arc::new(valet_builtins::Provider::new().with_paste()),
             paths.cache.clone().map(Cache::new),
             tx,
         );
@@ -142,9 +142,11 @@ fn resolve_env(base: &(Env, Origin), config: &Config) -> Env {
 /// Runs `effects`, handles the ones meant for the app and emits the view.
 pub fn apply(app: &AppHandle, engine: &mut Engine, effects: Vec<Effect>) {
     let mut close = false;
+    let mut paste = false;
     for effect in engine.driver.execute(effects) {
         match effect {
             Effect::Close => close = true,
+            Effect::Paste => paste = true,
             Effect::SaveFrecency => save(app, engine),
             Effect::ReloadEnvironment => {
                 tauri::async_runtime::spawn(load_environment(app.clone()));
@@ -157,7 +159,27 @@ pub fn apply(app: &AppHandle, engine: &mut Engine, effects: Vec<Effect>) {
         engine.driver.execute(more);
         panel::hide(app);
     }
+    if paste {
+        tauri::async_runtime::spawn(paste_into_previous_app());
+    }
     emit(app, engine);
+}
+
+/// Sends ⌘V once the previous app is active again (builtin-paste D1, D2).
+async fn paste_into_previous_app() {
+    #[cfg(target_os = "macos")]
+    {
+        use valet_platform::{accessibility, keyboard};
+        if !accessibility::trusted(false) {
+            // The text is on the clipboard; macOS explains and links to
+            // System Settings.
+            eprintln!("valet: paste needs the Accessibility permission");
+            let _ = accessibility::trusted(true);
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        keyboard::paste();
+    }
 }
 
 /// Loads the root list's apps (after the state is managed, inside the async

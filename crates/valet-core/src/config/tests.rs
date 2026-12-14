@@ -541,9 +541,12 @@ source = "builtin:clipboard"
     assert_eq!(config.clipboard_history, 0);
     let actions = &config.commands[0].actions;
     let names: Vec<&str> = actions.iter().map(|action| action.name.as_str()).collect();
-    assert_eq!(names, ["Copy to clipboard", "Pin", "Delete from history"]);
     assert_eq!(
-        actions[2].keys,
+        names,
+        ["Copy to clipboard", "Paste", "Pin", "Delete from history"]
+    );
+    assert_eq!(
+        actions[3].keys,
         ["ctrl+backspace".parse::<KeyChord>().unwrap()]
     );
     assert_eq!(

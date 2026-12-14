@@ -128,6 +128,7 @@ impl Driver {
                         notifications: report.notifications,
                         set_query: report.set_query,
                         reload: false,
+                        paste: false,
                     })
                     .map_err(Failure::from),
                 ActionRunKind::Builtin { name, with } => builtins.action(&name, with, items).await,

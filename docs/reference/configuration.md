@@ -140,9 +140,16 @@ Actions: `builtin:open`, `builtin:copy`, `builtin:paste`, `builtin:reveal`,
 `builtin:tab.focus`, `builtin:tab.close`, `builtin:reload-environment`.
 
 Implemented so far: `builtin:apps`, `builtin:clipboard`, `builtin:open`,
-`builtin:copy`, `builtin:reveal`, `builtin:app.*`, `builtin:clipboard.set`,
-`builtin:clipboard.pin`, `builtin:clipboard.delete` and
-`builtin:reload-environment`; the others fail with "not available yet".
+`builtin:copy`, `builtin:paste`, `builtin:reveal`, `builtin:app.*`,
+`builtin:clipboard.*` and `builtin:reload-environment`; the others fail with
+"not available yet".
+
+`builtin:paste` and `builtin:clipboard.paste` put the text on the clipboard,
+close the launcher and press ⌘V in the app you were using. That needs the
+Accessibility permission: the first time, macOS asks for it (System Settings →
+Privacy & Security → Accessibility → Valet); until then the text is on the
+clipboard and ⌘V by hand works. Paste works only in the launcher, not from
+`valet run`.
 `valet list sources` and `valet list actions` describe each one.
 
 `builtin:apps` lists the `.app` bundles in `/Applications`,
@@ -161,8 +168,9 @@ source = "builtin:apps"
 
 `builtin:clipboard` lists text copied while the launcher runs, pinned entries
 first, then newest first. Copies marked concealed or transient (password
-managers) are never recorded. Its defaults are Copy to clipboard (↵), Pin
-(⌘P) and Delete from history (⌃⌫); `valet clipboard clear` empties it.
+managers) are never recorded. Its defaults are Copy to clipboard (↵), Paste
+(⌘↵), Pin (⌘P) and Delete from history (⌃⌫); `valet clipboard clear` empties
+it.
 
 ```toml
 [[command]]

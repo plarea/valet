@@ -11,3 +11,9 @@ pub mod panel;
 
 #[cfg(target_os = "macos")]
 pub mod pasteboard;
+
+#[cfg(target_os = "macos")]
+pub mod accessibility;
+
+#[cfg(target_os = "macos")]
+pub mod keyboard;

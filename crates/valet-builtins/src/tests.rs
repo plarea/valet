@@ -112,8 +112,12 @@ async fn failures_carry_stderr() {
 #[tokio::test]
 async fn unimplemented_builtins() {
     let s = setup(0);
-    let failure = s.provider.action("paste", None, item()).await.unwrap_err();
-    assert_eq!(failure.summary, "builtin:paste is not available yet");
+    let failure = s
+        .provider
+        .action("tab.focus", None, item())
+        .await
+        .unwrap_err();
+    assert_eq!(failure.summary, "builtin:tab.focus is not available yet");
     let request = valet_core::engine::SourceRequest {
         command: "tabs".into(),
         query: None,
@@ -130,6 +134,7 @@ async fn unimplemented_builtins() {
     let none = Provider {
         programs: None,
         history: None,
+        paste: false,
     };
     let failure = none.action("open", None, item()).await.unwrap_err();
     assert_eq!(
@@ -320,4 +325,27 @@ mod clipboard {
             .unwrap_err();
         assert!(failure.summary.contains("not a clipboard history entry"));
     }
+}
+
+#[tokio::test]
+async fn paste_copies_then_asks_to_paste() {
+    let s = setup(0);
+    let failure = s.provider.action("paste", None, item()).await.unwrap_err();
+    assert_eq!(failure.summary, "builtin:paste works only in the launcher");
+    assert_eq!(log(&s), "");
+
+    let provider = s.provider.clone().with_paste();
+    let outcome = provider
+        .action("paste", Some("snippet".into()), item())
+        .await
+        .unwrap();
+    assert!(outcome.paste);
+    let mut entry = Item::new(ItemId::new("7").unwrap(), "first");
+    entry.data = Some(serde_json::json!({ "text": "first\nsecond" }));
+    let outcome = provider
+        .action("clipboard.paste", None, vec![entry])
+        .await
+        .unwrap();
+    assert!(outcome.paste);
+    assert_eq!(log(&s), "|snippet\n|first\nsecond\n");
 }

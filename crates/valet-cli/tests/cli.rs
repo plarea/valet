@@ -325,7 +325,8 @@ fn run_exec_action() {
     );
     assert!(output.status.success(), "{}", stderr(&output));
     assert_eq!(stdout(&output), "echoed intervals\n");
-    // Paste is not implemented yet. (Never run open here: it opens a real browser.)
+    // Paste fails outside the launcher, before touching the clipboard.
+    // (Never run open here: it opens a real browser.)
     let output = valet_isolated(
         dir.path(),
         &[
@@ -334,7 +335,7 @@ fn run_exec_action() {
     );
     assert_eq!(output.status.code(), Some(1));
     assert!(
-        stderr(&output).contains("builtin:paste is not available yet"),
+        stderr(&output).contains("builtin:paste works only in the launcher"),
         "{}",
         stderr(&output)
     );
