@@ -23,6 +23,8 @@ allow = [
   "BSD-3-Clause",
   "ISC",
   "MIT",
+  # File-level copyleft; Tauri's HTML tooling (Servo's cssparser, selectors) uses it, unmodified.
+  "MPL-2.0",
   "Unicode-3.0",
   "Zlib",
 ]
