@@ -3616,6 +3616,7 @@ dependencies = [
  "tauri-plugin-global-shortcut",
  "tempfile",
  "tokio",
+ "valet-builtins",
  "valet-core",
  "valet-platform",
 ]
@@ -3623,6 +3624,12 @@ dependencies = [
 [[package]]
 name = "valet-builtins"
 version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "valet-core",
+]
 
 [[package]]
 name = "valet-cli"
@@ -3632,6 +3639,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "valet-builtins",
  "valet-core",
 ]
 

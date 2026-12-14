@@ -20,6 +20,7 @@ tokio = { workspace = true, features = [
   "time",
   "macros",
 ] }
+valet-builtins = { path = "../valet-builtins" }
 valet-core = { path = "../valet-core" }
 valet-platform = { path = "../valet-platform" }
 

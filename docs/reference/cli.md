@@ -31,5 +31,7 @@ valet list actions --json
 | `$XDG_CACHE_HOME/valet/sources/` (default `~/.cache/valet`) | Cached source results for sources with `cache` |
 | `$XDG_CACHE_HOME/valet/plugins/<command>/` | `VALET_CACHE_DIR` for plugins |
 
-Built-in sources and actions (`builtin:…`) need the launcher's platform
-integration; from the CLI they currently fail with "not available yet".
+`builtin:open`, `builtin:copy` and `builtin:reveal` work from the CLI as in
+the launcher (use `--dry-run` to see what they would do). The other built-ins
+(`valet list sources`, `valet list actions`) fail with "not available yet"
+until they are implemented.

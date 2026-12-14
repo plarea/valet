@@ -8,7 +8,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::mpsc;
 use valet_core::cache::Cache;
 use valet_core::config::{self, Config};
-use valet_core::engine::{Driver, Effect, Event, NoBuiltins, NoticeKind, Session, unix_now};
+use valet_core::engine::{Driver, Effect, Event, NoticeKind, Session, unix_now};
 use valet_core::environment::{self, Inputs, Origin};
 use valet_core::frecency::{self, Frecency};
 use valet_core::protocol::Env;
@@ -85,7 +85,7 @@ impl AppState {
         }
         let (tx, rx) = mpsc::unbounded_channel();
         let driver = Driver::new(
-            Arc::new(NoBuiltins),
+            Arc::new(valet_builtins::Provider::new()),
             paths.cache.clone().map(Cache::new),
             tx,
         );

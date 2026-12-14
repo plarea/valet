@@ -208,6 +208,7 @@ name = "Repos"
 source = { exec = ["sh", "-c", "echo '{\"id\":\"r1\",\"title\":\"valet\",\"subtitle\":\"launcher\",\"data\":{\"url\":\"https://x/valet\"}}'; echo '{\"id\":\"r2\",\"title\":\"intervals\",\"data\":{\"url\":\"https://x/intervals\"}}'"], cache = "1h" }
 actions = [
     { key = "enter", name = "Open", run = "builtin:open", with = "{{data.url}}" },
+    { key = "cmd+v", name = "Paste", run = "builtin:paste" },
     { key = "cmd+e", name = "Echo", exec = ["sh", "-c", "cat > /dev/null; echo '{\"id\":\"e\",\"title\":\"echoed {{title}}\"}'"] },
 ]
 
@@ -324,16 +325,16 @@ fn run_exec_action() {
     );
     assert!(output.status.success(), "{}", stderr(&output));
     assert_eq!(stdout(&output), "echoed intervals\n");
-    // Built-ins have no provider yet.
+    // Paste is not implemented yet. (Never run open here: it opens a real browser.)
     let output = valet_isolated(
         dir.path(),
         &[
-            "run", "repos", "--select", "r2", "--action", "enter", "--config", path,
+            "run", "repos", "--select", "r2", "--action", "cmd+v", "--config", path,
         ],
     );
     assert_eq!(output.status.code(), Some(1));
     assert!(
-        stderr(&output).contains("builtin:open is not available yet"),
+        stderr(&output).contains("builtin:paste is not available yet"),
         "{}",
         stderr(&output)
     );

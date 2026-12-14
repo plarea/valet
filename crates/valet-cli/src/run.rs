@@ -8,8 +8,8 @@ use tokio::sync::mpsc;
 use valet_core::cache::Cache;
 use valet_core::config::{self, Config, KeyChord};
 use valet_core::engine::{
-    ActionRunKind, Driver, Effect, NoBuiltins, Session, SourceRunKind, SourceState, View,
-    run_until_settled, unix_now,
+    ActionRunKind, Driver, Effect, Session, SourceRunKind, SourceState, View, run_until_settled,
+    unix_now,
 };
 use valet_core::environment::{self, Inputs};
 use valet_core::frecency::{self, Frecency};
@@ -67,7 +67,11 @@ async fn run_async(config: &Arc<Config>, options: &Options<'_>) -> bool {
         unix_now(),
     );
     let (tx, mut rx) = mpsc::unbounded_channel();
-    let mut driver = Driver::new(Arc::new(NoBuiltins), cache_dir.map(Cache::new), tx);
+    let mut driver = Driver::new(
+        Arc::new(valet_builtins::Provider::new()),
+        cache_dir.map(Cache::new),
+        tx,
+    );
 
     let effects = session.open_command(
         options.command,

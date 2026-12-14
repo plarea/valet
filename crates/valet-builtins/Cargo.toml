@@ -9,3 +9,13 @@ license.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+valet-core = { path = "../valet-core" }
+# Runs the system programs behind open, copy and reveal (ADR-0009).
+tokio = { workspace = true, features = ["process", "io-util"] }
+
+[dev-dependencies]
+serde_json.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt"] }
