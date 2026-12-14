@@ -226,6 +226,7 @@ const SPLIT_SCREENS = {
     message: "readme-preview exited with status 1.",
     detail: "gh: Not Found (HTTP 404)",
     log: "gh: Not Found (HTTP 404)\n",
+    meta: meta([["Repository", "plarea/eval-harness"]]),
   }),
 };
 

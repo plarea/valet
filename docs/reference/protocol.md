@@ -70,7 +70,8 @@ An action does not have to read stdin.
 A command can name a program that previews the selected item in the details
 pane (`preview = { exec = […] }`, see
 [configuration](configuration.md#command)). It runs when the selection
-rests on an item for 100 ms and that item has no `preview` of its own. It
+rests on an item for 100 ms and that item's own `preview` has no body and
+no `url`. It
 receives `[item]` on stdin, like an action, and must print one JSON object:
 the item's [preview](items.md#previews).
 
@@ -85,6 +86,12 @@ gh api "repos/$repo/readme" -H "Accept: application/vnd.github.raw" \
 Moving to another item cancels the run. Results, failures included, are kept
 until the list is closed, so going back to an item does not run the program
 again. If it fails, the pane shows the error with Retry (⌘R) and Open log.
+
+An item can still carry details the program does not need to compute: a
+`preview` with only `meta`, e.g.
+`{"meta": [{"label": "Repository", "value": "plarea/valet"}]}`. Those rows
+appear under a failure, and under the program's preview when it prints no
+`meta` of its own.
 
 ## Directives
 

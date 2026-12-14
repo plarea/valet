@@ -84,6 +84,8 @@ pub enum PreviewPane {
         detail: Option<String>,
         /// The kept stderr, for "Open log".
         log: String,
+        /// The item's own details rows.
+        meta: Vec<Meta>,
     },
 }
 

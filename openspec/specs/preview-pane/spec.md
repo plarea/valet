@@ -45,7 +45,7 @@ A preview `image` SHALL be an absolute path to a local PNG, JPEG, GIF, WebP or S
 
 ### Requirement: Preview programs
 
-A command MAY set `preview = { exec = [...], timeout = "<duration>" }`. Its `exec` templates SHALL be rendered against the selected item, as an action's are. When the pane is shown and the selected item has no `preview`, the program SHALL run with `[item]` on stdin and the plugin environment, and its stdout SHALL be one JSON object read as the preview. The default timeout SHALL be 10 seconds.
+A command MAY set `preview = { exec = [...], timeout = "<duration>" }`. Its `exec` templates SHALL be rendered against the selected item, as an action's are. When the pane is shown and the selected item's `preview` has no body and no `url`, the program SHALL run with `[item]` on stdin and the plugin environment, and its stdout SHALL be one JSON object read as the preview. The default timeout SHALL be 10 seconds.
 
 #### Scenario: Program fills the pane
 
@@ -54,8 +54,13 @@ A command MAY set `preview = { exec = [...], timeout = "<duration>" }`. Its `exe
 
 #### Scenario: Inline preview wins
 
-- **WHEN** the selected item has a `preview` object and its command has a preview program
+- **WHEN** the selected item has a `preview` object with a body or `url` and its command has a preview program
 - **THEN** the program does not run and the pane shows the item's `preview`
+
+#### Scenario: Item details with a program's body
+
+- **WHEN** the selected item has `"preview": {"meta": [{"label": "Repository", "value": "plarea/valet"}]}`, its command has a preview program, and the program prints `{"markdown": "# valet"}`
+- **THEN** the program runs and the pane shows the rendered Markdown with the details row `Repository: plarea/valet`
 
 #### Scenario: Pushed frames use their command's program
 
@@ -78,12 +83,17 @@ A preview run SHALL start 100 ms after the selection settles on an item. Moving 
 
 ### Requirement: Preview states
 
-The pane SHALL show a loading state naming the program while it runs; the preview when ready; "No preview" with the preview's `message`, or nothing more, when there is no body and no `url`; and on failure a warning with a summary such as `readme-preview exited with status 1`, the last stderr line, Retry (⌘R) and Open log.
+The pane SHALL show a loading state naming the program while it runs; the preview when ready; "No preview" with the preview's `message`, or nothing more, when there is no body and no `url`; and on failure a warning with a summary such as `readme-preview exited with status 1`, the last stderr line, Retry (⌘R) and Open log, followed by the item's own `preview.meta` rows. A program's result without `meta` SHALL show the item's `preview.meta` rows.
 
 #### Scenario: Program fails
 
 - **WHEN** the preview program exits with status 1 and stderr `gh: Not Found (HTTP 404)`
 - **THEN** the pane shows "Preview failed", `readme-preview exited with status 1`, `gh: Not Found (HTTP 404)`, Retry and Open log
+
+#### Scenario: Details rows under a failure
+
+- **WHEN** the selected item has `"preview": {"meta": [{"label": "Repository", "value": "plarea/eval-harness"}]}` and the preview program fails
+- **THEN** the pane shows the failure and, under it, the details row `Repository: plarea/eval-harness`
 
 #### Scenario: Retry a failed preview
 

@@ -18,7 +18,7 @@ import { chord, symbols } from "./keys.js";
  * @typedef {{kind: "ready", header: PreviewHeader | null, body: PreviewBody | null, meta: Meta[]}
  *   | {kind: "loading", program: string}
  *   | {kind: "empty", message: string | null, meta: Meta[]}
- *   | ({kind: "failed"} & Banner)} PreviewPane
+ *   | ({kind: "failed", meta: Meta[]} & Banner)} PreviewPane
  * @typedef {{kind: "info" | "error", message: string}} Notice
  * @typedef {{
  *   crumbs: string[], query: string, placeholder: string, escape: string,
@@ -370,7 +370,7 @@ function paneContent(pane) {
       nodes.push(empty);
     }
   }
-  if ((pane.kind === "ready" || pane.kind === "empty") && pane.meta.length) nodes.push(renderMeta(pane.meta));
+  if (pane.kind !== "loading" && pane.meta.length) nodes.push(renderMeta(pane.meta));
   return nodes;
 }
 

@@ -137,7 +137,7 @@ impl Session {
         }
         self.preview_program()?;
         let item = self.selected_item()?;
-        if item.preview.is_some() {
+        if inline(item).is_some_and(|preview| !preview.is_empty()) {
             return None;
         }
         let frame = self.top();
@@ -234,28 +234,35 @@ impl Session {
                 meta: Vec::new(),
             });
         };
-        if let Some(object) = &item.preview {
-            return Some(ready(item, &Preview::parse(object)));
-        }
-        let Some(program) = self.preview_program() else {
-            return Some(PreviewPane::Empty {
-                message: None,
-                meta: Vec::new(),
-            });
+        let own = inline(item).unwrap_or_default();
+        let Some(program) = self.preview_program().filter(|_| own.is_empty()) else {
+            return Some(ready(item, &own));
         };
         Some(match self.top().previews.get(item.id.as_str()) {
             None | Some(PreviewEntry::Loading) => PreviewPane::Loading {
                 program: program_name(program),
             },
-            Some(PreviewEntry::Ready(object)) => ready(item, &Preview::parse(object)),
+            Some(PreviewEntry::Ready(object)) => {
+                let mut preview = Preview::parse(object);
+                if preview.meta.is_empty() {
+                    preview.meta = own.meta;
+                }
+                ready(item, &preview)
+            }
             Some(PreviewEntry::Failed(failure)) => PreviewPane::Failed {
                 title: "Preview failed".to_owned(),
                 message: format!("{}.", failure.summary),
                 detail: failure.last_stderr_line().map(str::to_owned),
                 log: failure.stderr.clone(),
+                meta: own.meta,
             },
         })
     }
+}
+
+/// The item's own `preview`, parsed.
+fn inline(item: &Item) -> Option<Preview> {
+    item.preview.as_ref().map(Preview::parse)
 }
 
 /// The pane for a parsed preview: its content, or "No preview".

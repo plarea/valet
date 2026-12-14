@@ -1479,6 +1479,7 @@ fn failed_preview_and_retry() {
             message: "readme-preview exited with status 1.".to_owned(),
             detail: Some("gh: Not Found (HTTP 404)".to_owned()),
             log: "gh: Not Found (HTTP 404)\n".to_owned(),
+            meta: Vec::new(),
         })
     );
     assert_eq!(
@@ -1639,5 +1640,55 @@ fn reopened_list_with_inline_previews_starts_wide() {
             message: None,
             meta: Vec::new()
         })
+    );
+}
+
+fn repository(name: &str) -> serde_json::Value {
+    json!({"meta": [{"label": "Repository", "value": format!("plarea/{name}")}]})
+}
+
+#[test]
+fn item_details_with_a_programs_body() {
+    let mut items = repos();
+    items[0] = with_preview(items[0].clone(), repository("valet"));
+    let mut session = previewing("", items);
+    let run = preview_run(&session.sync_preview()).clone();
+    done(&mut session, &run, Ok(json!({"markdown": "# valet"})));
+    let Some(PreviewPane::Ready { body, meta, .. }) = session.view(NOW).preview else {
+        panic!("not ready");
+    };
+    assert!(matches!(body, Some(PreviewBody::Markdown { .. })));
+    assert_eq!(meta[0].value, "plarea/valet");
+    // The program's own details replace the item's.
+    session.move_selection(1);
+    let second = preview_run(&session.sync_preview()).clone();
+    done(
+        &mut session,
+        &second,
+        Ok(json!({"text": "x", "meta": [{"label": "Branch", "value": "main"}]})),
+    );
+    let Some(PreviewPane::Ready { meta, .. }) = session.view(NOW).preview else {
+        panic!("not ready");
+    };
+    assert_eq!(meta[0].label, "Branch");
+}
+
+#[test]
+fn details_rows_under_a_failure() {
+    let mut items = repos();
+    items[0] = with_preview(items[0].clone(), repository("eval-harness"));
+    let mut session = previewing("", items);
+    let run = preview_run(&session.sync_preview()).clone();
+    done(
+        &mut session,
+        &run,
+        Err(Failure::new("readme-preview exited with status 1")),
+    );
+    let Some(PreviewPane::Failed { meta, .. }) = session.view(NOW).preview else {
+        panic!("not failed");
+    };
+    assert_eq!(
+        (meta[0].label.as_str(), meta[0].value.as_str()),
+        ("Repository", "plarea/eval-harness")
     );
 }
