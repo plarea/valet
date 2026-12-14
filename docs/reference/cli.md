@@ -13,6 +13,8 @@ one JSON document for scripts and agents.
 | `valet run <command> --select <id> --action <key or name> [--dry-run]` | Run an action on one item. `--action` takes a key chord (`cmd+c`, `enter`) or an action name. `--dry-run` prints what would run (built-in and value, or argv, args and stdin) without running it. |
 | `valet list commands\|sources\|actions [--json]` | List configured commands, built-in and configured sources, and built-in and configured actions. |
 | `valet schema` | Print the JSON Schema of config files. |
+| `valet init [--force]` | Create the config directory with a starter `valet.toml` (never overwritten), `AGENTS.md` and `schema.json` (rewritten with `--force`). The launcher does this on first start. |
+| `valet docs [topic]` | List the reference topics, or print one (`configuration`, `builtins`, `items`, `protocol`, `environment`, `cli`, `launcher`); `all` prints everything, as in [`llms.txt`](../llms.txt). |
 | `valet clipboard clear` | Delete every clipboard history entry, pinned ones included. |
 
 ## Examples

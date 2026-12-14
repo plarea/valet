@@ -173,6 +173,60 @@ pub fn default_actions(source: &str) -> &'static [DefaultAction] {
     }
 }
 
+/// A Markdown reference of every built-in (`valet docs builtins`).
+#[must_use]
+pub fn reference() -> String {
+    use std::fmt::Write as _;
+
+    let mut out = String::from(concat!(
+        "# Built-ins\n\nGenerated from Valet's built-in catalog. Use a source as ",
+        "`source = \"builtin:<name>\"` and an action as `run = \"builtin:<name>\"`.\n",
+    ));
+    for (kind, heading) in [(Kind::Source, "Sources"), (Kind::Action, "Actions")] {
+        let _ = write!(
+            out,
+            "\n## {heading}\n\n| Name | Title | Does |\n| --- | --- | --- |\n"
+        );
+        for builtin in CATALOG.iter().filter(|builtin| builtin.kind == kind) {
+            let _ = writeln!(
+                out,
+                "| `{PREFIX}{}` | {} | {} |",
+                builtin.name, builtin.title, builtin.description
+            );
+        }
+    }
+    out.push_str(
+        "\n## Default actions\n\nA command with one of these sources and no `actions` gets:\n",
+    );
+    for name in names(Kind::Source) {
+        let defaults = default_actions(name);
+        if defaults.is_empty() {
+            continue;
+        }
+        let _ = write!(out, "\n`{PREFIX}{name}`:\n\n");
+        for default in defaults {
+            let builtin = find(default.action, Kind::Action);
+            let title = if default.name.is_empty() {
+                builtin.map_or(default.action, |builtin| builtin.title)
+            } else {
+                default.name
+            };
+            let key = if default.key.is_empty() {
+                "action palette".to_owned()
+            } else {
+                format!("`{}`", default.key)
+            };
+            let with = if default.with.is_empty() {
+                String::new()
+            } else {
+                format!(", with `{}`", default.with)
+            };
+            let _ = writeln!(out, "- {title} ({key}): `{PREFIX}{}`{with}", default.action);
+        }
+    }
+    out
+}
+
 /// Looks up a built-in by name (without the prefix) and kind.
 #[must_use]
 pub fn find(name: &str, kind: Kind) -> Option<&'static Builtin> {

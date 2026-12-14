@@ -4,6 +4,7 @@
 //! launcher running, so people, scripts and agents can check and inspect a
 //! config.
 
+mod docs;
 mod doctor;
 mod list;
 mod run;
@@ -84,6 +85,20 @@ enum Command {
     },
     /// Print the JSON Schema of the configuration file.
     Schema,
+    /// Print reference docs; without a topic, list the topics.
+    Docs {
+        /// A topic, or `all` for everything on one page.
+        topic: Option<String>,
+    },
+    /// Create the config directory with a starter config, AGENTS.md and schema.json.
+    Init {
+        /// Rewrite AGENTS.md and schema.json (valet.toml is never overwritten).
+        #[arg(long)]
+        force: bool,
+        /// Config directory (default: `$XDG_CONFIG_HOME/valet` or `~/.config/valet`).
+        #[arg(long, value_name = "DIR")]
+        config: Option<PathBuf>,
+    },
     /// Manage clipboard history.
     Clipboard {
         #[command(subcommand)]
@@ -127,6 +142,8 @@ fn main() -> ExitCode {
         Command::List { what, json, config } => {
             config_dir(config).map(|dir| list::run(&dir, what, json))
         }
+        Command::Docs { topic } => Ok(docs::run(topic.as_deref())),
+        Command::Init { force, config } => config_dir(config).map(|dir| init(&dir, force)),
         Command::Clipboard {
             action: ClipboardCommand::Clear,
         } => clear_clipboard(),
@@ -142,6 +159,28 @@ fn main() -> ExitCode {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
         Err(code) => code,
+    }
+}
+
+/// `valet init`.
+fn init(dir: &std::path::Path, force: bool) -> bool {
+    match valet_core::init::init(dir, force) {
+        Ok(written) => {
+            for file in written {
+                match file {
+                    valet_core::init::Written::Created(path) => {
+                        println!("wrote {}", path.display());
+                    }
+                    valet_core::init::Written::Kept(path) => println!("kept  {}", path.display()),
+                }
+            }
+            println!("Next: edit valet.toml, then run `valet validate` (see AGENTS.md).");
+            true
+        }
+        Err(err) => {
+            eprintln!("error: cannot initialise {}: {err}", dir.display());
+            false
+        }
     }
 }
 

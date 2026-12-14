@@ -53,6 +53,10 @@ test:
     cargo nextest run --workspace --locked --no-tests=pass
     cargo test --workspace --locked --doc
 
+# Regenerate docs/llms.txt from the reference (`valet docs all`)
+docs-gen:
+    cargo run --quiet -p valet-cli -- docs all > docs/llms.txt
+
 # Documentation links and OpenSpec validity
 docs:
     lychee --no-progress './**/*.md'

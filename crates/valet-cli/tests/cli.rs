@@ -419,3 +419,47 @@ fn clipboard_history_and_clear() {
     assert!(stdout(&cleared).starts_with("Cleared clipboard history"));
     assert_eq!(stdout(&run(&["run", "clip", "--config", dir])), "");
 }
+
+#[test]
+fn init_writes_a_valid_starter_config() {
+    let dir = TempDir::new().unwrap();
+    let config = dir.path().join("valet");
+    let path = config.to_str().unwrap();
+    let output = valet(&["init", "--config", path]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(stdout(&output).contains("wrote"));
+    for file in ["valet.toml", "AGENTS.md", "schema.json"] {
+        assert!(config.join(file).is_file(), "{file}");
+    }
+    assert!(valet(&["validate", "--config", path]).status.success());
+
+    fs::write(config.join("valet.toml"), "# mine\n").unwrap();
+    let output = valet(&["init", "--force", "--config", path]);
+    assert!(output.status.success());
+    assert!(stdout(&output).contains("kept"));
+    assert_eq!(
+        fs::read_to_string(config.join("valet.toml")).unwrap(),
+        "# mine\n"
+    );
+}
+
+#[test]
+fn docs_topics() {
+    let output = valet(&["docs"]);
+    assert!(stdout(&output).contains("builtins"));
+    let output = valet(&["docs", "builtins"]);
+    assert!(stdout(&output).contains("`builtin:browser-tabs`"));
+    let output = valet(&["docs", "nope"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(stderr(&output).contains("topics: configuration"));
+}
+
+#[test]
+fn llms_txt_is_current() {
+    let committed = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/llms.txt"))
+        .unwrap_or_default();
+    assert!(
+        committed == stdout(&valet(&["docs", "all"])),
+        "docs/llms.txt is out of date: run `just docs-gen`"
+    );
+}

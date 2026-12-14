@@ -1,0 +1,45 @@
+#:schema ./schema.json
+# Valet configuration. Check it with `valet validate`; see AGENTS.md and
+# `valet docs configuration`. Changes are picked up while the launcher runs.
+
+[settings]
+hotkey = "alt+space" # opens the launcher
+
+# [env]                  # applied over your login shell environment
+# PATH = ["~/.local/share/mise/shims", "$PATH"]
+
+# Installed apps also show in root search; this command lists only apps.
+[[command]]
+id = "apps"
+name = "Applications"
+keyword = "a"
+source = "builtin:apps"
+
+# Text you copy while Valet runs. Enter copies, cmd+enter pastes.
+[[command]]
+id = "clipboard"
+name = "Clipboard history"
+hotkey = "cmd+shift+v"
+source = "builtin:clipboard"
+
+# Tabs of a Chromium-based browser.
+[[command]]
+id = "tabs"
+name = "Browser tabs"
+keyword = "t"
+source = "builtin:browser-tabs"
+args = { browser = "Brave Browser" }
+
+# Your own commands: any program that prints JSON items, one per line.
+# Put scripts in bin/ (it is on Valet's PATH). `valet docs cookbook` has more.
+#
+# [[command]]
+# id = "repos"
+# name = "GitHub repos"
+# keyword = "gh"
+# source = { exec = ["gh", "repo", "list", "--json", "name,url,sshUrl"], cache = "1h" }
+# item = { id = "{{url}}", title = "{{name}}", subtitle = "{{url}}" }
+# actions = [
+#   { key = "enter", run = "builtin:open", with = "{{data.url}}" },
+#   { key = "cmd+c", name = "Copy clone URL", run = "builtin:copy", with = "{{data.sshUrl}}" },
+# ]

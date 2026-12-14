@@ -14,6 +14,7 @@ indent_size = 4
 [{justfile,*.just}]
 indent_size = 4
 
-[*.md]
-# Markdown structure (list indentation, line breaks) is enforced by rumdl.
+[{*.md,llms.txt}]
+# Markdown structure (list indentation, line breaks) is enforced by rumdl;
+# llms.txt is generated Markdown.
 indent_size = unset

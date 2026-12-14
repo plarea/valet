@@ -27,6 +27,7 @@ pub mod config;
 pub mod engine;
 pub mod environment;
 pub mod frecency;
+pub mod init;
 pub mod item;
 pub mod jsonl;
 pub mod mapping;

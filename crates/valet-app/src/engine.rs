@@ -68,6 +68,13 @@ impl AppState {
             data: config::data_dir(),
             cache: config::cache_dir(),
         };
+        // First launch: write the starter config and AGENTS.md (agent-docs D4).
+        if !paths.config.exists() {
+            match valet_core::init::init(&paths.config, false) {
+                Ok(_) => eprintln!("valet: created {}", paths.config.display()),
+                Err(err) => eprintln!("valet: cannot create {}: {err}", paths.config.display()),
+            }
+        }
         let (config, problems) = match config::load(&paths.config) {
             Ok(config) => (config, None),
             Err(problems) => (Config::empty(paths.config.clone()), Some(problems.len())),
