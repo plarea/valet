@@ -3,7 +3,8 @@
 // (docs/design.md §7, launcher-ui design D1–D2).
 
 import { rowIcon, svgIcon } from "./icons.js";
-import { chord, symbols } from "./keys.js";
+import { chord } from "./keys.js";
+import { inputFor, paneParts, segments } from "./model.js";
 
 /**
  * @typedef {{key: string | null, text: string}} StatusPart
@@ -159,23 +160,9 @@ function el(tag, className, text) {
  */
 function highlighted(text, positions) {
   const span = el("span", "title");
-  const hits = new Set(positions);
-  let run = "";
-  let bold = false;
-  const flush = () => {
-    if (!run) return;
-    span.append(bold ? el("b", "", run) : document.createTextNode(run));
-    run = "";
-  };
-  [...text].forEach((char, index) => {
-    const hit = hits.has(index);
-    if (hit !== bold) {
-      flush();
-      bold = hit;
-    }
-    run += char;
-  });
-  flush();
+  for (const run of segments(text, positions)) {
+    span.append(run.bold ? el("b", "", run.text) : document.createTextNode(run.text));
+  }
   return span;
 }
 
@@ -321,57 +308,69 @@ function renderHeader(header) {
   return node;
 }
 
+/** The loading line and skeleton bars. @param {string} program */
+function renderLoading(program) {
+  const line = el("div", "preview-loading");
+  line.append(svgIcon("spinner", 12), el("span", "", `Loading preview · ${program}`));
+  const bars = el("div", "skeleton");
+  bars.setAttribute("aria-hidden", "true");
+  for (const name of ["heading", "line", "line short", "line shorter", "subheading", "block"]) {
+    bars.append(el("div", `bar ${name}`));
+  }
+  return [line, bars];
+}
+
+/** The warning card of a failed preview. @param {Banner} failure */
+function renderFailure(failure) {
+  const card = el("div", "banner");
+  const icon = el("span", "banner-icon");
+  icon.append(svgIcon("warning", 18));
+  const text = el("div", "banner-text");
+  text.append(el("div", "banner-title", failure.title), el("div", "banner-message", failure.message));
+  if (failure.detail) text.append(el("code", "banner-detail", failure.detail));
+  const buttons = el("div", "banner-buttons");
+  const retry = el("button", "retry");
+  retry.type = "button";
+  retry.append("Retry ", el("kbd", "", "⌘R"));
+  retry.addEventListener("click", () => send({ type: "retry" }));
+  const log = el("button", "open-log", "Open log");
+  log.type = "button";
+  log.addEventListener("click", () => send({ type: "open_log" }));
+  buttons.append(retry, log);
+  text.append(buttons);
+  card.append(icon, text);
+  return card;
+}
+
+/** "No preview" and the preview's message. @param {string | null | undefined} message */
+function renderEmpty(message) {
+  const empty = el("div", "preview-empty");
+  empty.append(svgIcon("eye-off", 28), el("div", "preview-empty-title", "No preview"));
+  if (message) empty.append(el("div", "", message));
+  return empty;
+}
+
 /** @param {PreviewPane} pane */
 function paneContent(pane) {
-  /** @type {Node[]} */
-  const nodes = [];
-  switch (pane.kind) {
-    case "ready":
-      if (pane.header) nodes.push(renderHeader(pane.header));
-      if (pane.body) nodes.push(renderBody(pane.body));
-      else nodes.push(el("div", "preview-fill"));
-      break;
-    case "loading": {
-      const line = el("div", "preview-loading");
-      line.append(svgIcon("spinner", 12), el("span", "", `Loading preview · ${pane.program}`));
-      const bars = el("div", "skeleton");
-      bars.setAttribute("aria-hidden", "true");
-      for (const name of ["heading", "line", "line short", "line shorter", "subheading", "block"]) {
-        bars.append(el("div", `bar ${name}`));
-      }
-      nodes.push(line, bars);
-      break;
+  const any = /** @type {any} */ (pane);
+  return paneParts(pane).flatMap((part) => {
+    switch (part) {
+      case "header":
+        return [renderHeader(any.header)];
+      case "body":
+        return [renderBody(any.body)];
+      case "fill":
+        return [el("div", "preview-fill")];
+      case "loading":
+        return renderLoading(any.program);
+      case "failed":
+        return [renderFailure(any)];
+      case "meta":
+        return [renderMeta(any.meta)];
+      default:
+        return [renderEmpty(any.message)];
     }
-    case "failed": {
-      const card = el("div", "banner");
-      const icon = el("span", "banner-icon");
-      icon.append(svgIcon("warning", 18));
-      const text = el("div", "banner-text");
-      text.append(el("div", "banner-title", pane.title), el("div", "banner-message", pane.message));
-      if (pane.detail) text.append(el("code", "banner-detail", pane.detail));
-      const buttons = el("div", "banner-buttons");
-      const retry = el("button", "retry");
-      retry.type = "button";
-      retry.append("Retry ", el("kbd", "", "⌘R"));
-      retry.addEventListener("click", () => send({ type: "retry" }));
-      const log = el("button", "open-log", "Open log");
-      log.type = "button";
-      log.addEventListener("click", () => send({ type: "open_log" }));
-      buttons.append(retry, log);
-      text.append(buttons);
-      card.append(icon, text);
-      nodes.push(card, el("div", "preview-fill"));
-      break;
-    }
-    default: {
-      const empty = el("div", "preview-empty");
-      empty.append(svgIcon("eye-off", 28), el("div", "preview-empty-title", "No preview"));
-      if (pane.message) empty.append(el("div", "", pane.message));
-      nodes.push(empty);
-    }
-  }
-  if (pane.kind !== "loading" && pane.meta.length) nodes.push(renderMeta(pane.meta));
-  return nodes;
+  });
 }
 
 /** Last rendered pane, so an unchanged preview is not rebuilt (images would flicker). */
@@ -432,55 +431,13 @@ function render(v) {
 ui.query.addEventListener("input", () => sendQuery(ui.query.value));
 ui.paletteQuery.addEventListener("input", () => sendQuery(ui.paletteQuery.value));
 
-/**
- * Whether `text` (a chord) runs one of the current actions.
- * @param {string} text
- */
-function bound(text) {
-  const wanted = symbols(text).join("");
-  return (view?.actions ?? []).some((action) => action.keys.join("") === wanted);
-}
-
 window.addEventListener(
   "keydown",
   (event) => {
     if (event.isComposing) return;
     const text = chord(event);
     if (!text) return;
-    /** @type {Record<string, unknown> | null} */
-    let input = null;
-    switch (text) {
-      case "up":
-      case "ctrl+p":
-        input = { type: "move", delta: -1 };
-        break;
-      case "down":
-      case "ctrl+n":
-        input = { type: "move", delta: 1 };
-        break;
-      case "enter":
-        input = { type: "enter" };
-        break;
-      case "tab":
-        input = { type: "tab" };
-        break;
-      case "escape":
-        input = { type: "escape" };
-        break;
-      case "cmd+k":
-        input = { type: "palette" };
-        break;
-      case "cmd+r":
-        input = { type: "retry" };
-        break;
-      case "cmd+y":
-        if (view?.can_preview) input = { type: "toggle_preview" };
-        break;
-      default:
-        // Chords with ⌘, ⌃ or ⌥ run their action; unbound ones keep their
-        // text-editing meaning (⌘A, ⌘V, …).
-        if (/^(cmd|ctrl|alt)\+/.test(text) && bound(text)) input = { type: "key", chord: text };
-    }
+    const input = inputFor(text, view);
     if (!input) return;
     event.preventDefault();
     send(input);

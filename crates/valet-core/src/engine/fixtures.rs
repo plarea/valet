@@ -394,6 +394,21 @@ fn split_image() -> View {
     opened("shots", items).view(NOW)
 }
 
+/// Highlights after a character outside the Basic Multilingual Plane, so
+/// the frontend's tests check that both sides count positions in code points.
+fn highlights() -> View {
+    let items = [
+        ("1", "🎉 Café notes", "Party planning"),
+        ("2", "Notes", "Inbox"),
+    ]
+    .iter()
+    .map(|(id, title, subtitle)| item(id, title, subtitle, json!({})))
+    .collect();
+    let mut session = opened("shots", items);
+    session.set_query("no", NOW);
+    session.view(NOW)
+}
+
 fn screens() -> Vec<Screen> {
     vec![
         Screen {
@@ -443,6 +458,10 @@ fn screens() -> Vec<Screen> {
         Screen {
             name: "splitError",
             view: split_error(),
+        },
+        Screen {
+            name: "highlights",
+            view: highlights(),
         },
     ]
 }

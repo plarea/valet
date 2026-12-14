@@ -24,6 +24,7 @@
 # `tauri` crate's version.
 "github:tauri-apps/tauri" = { version = "2.13.1", version_prefix = "tauri-cli-v", bin = "cargo-tauri" }
 # OpenSpec CLI (validates specs in `just check`). It is an npm package, so Node is
-# pinned here too; Node is used for nothing else.
+# pinned here too. Node also runs the frontend tests with its built-in test
+# runner (ADR-0015); there are no npm dependencies for that.
 node = "24.24.0"
 "npm:@fission-ai/openspec" = "2.2.0"

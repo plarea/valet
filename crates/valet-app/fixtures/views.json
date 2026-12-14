@@ -1617,5 +1617,83 @@
       },
       "can_preview": true
     }
+  },
+  {
+    "name": "highlights",
+    "view": {
+      "crumbs": [
+        "Screenshots"
+      ],
+      "query": "no",
+      "placeholder": "Search Screenshots",
+      "escape": "esc",
+      "sections": [
+        {
+          "label": "Results",
+          "dimmed": false,
+          "rows": [
+            {
+              "id": "2",
+              "title": "Notes",
+              "subtitle": "Inbox",
+              "positions": [
+                0,
+                1
+              ],
+              "keyword": null,
+              "keys": [],
+              "icon": null
+            },
+            {
+              "id": "1",
+              "title": "🎉 Café notes",
+              "subtitle": "Party planning",
+              "positions": [
+                7,
+                8
+              ],
+              "keyword": null,
+              "keys": [],
+              "icon": null
+            }
+          ]
+        }
+      ],
+      "selected": 0,
+      "matched": 2,
+      "total": 2,
+      "state": {
+        "kind": "ready",
+        "cached_at": null
+      },
+      "busy": false,
+      "status": [
+        {
+          "key": null,
+          "text": "Screenshots"
+        },
+        {
+          "key": null,
+          "text": "2 of 2"
+        }
+      ],
+      "primary": "Open",
+      "actions": [
+        {
+          "index": 0,
+          "name": "Open",
+          "keys": [
+            "↵"
+          ],
+          "push": false,
+          "positions": []
+        }
+      ],
+      "palette": null,
+      "banner": null,
+      "notice": null,
+      "preview": null,
+      "can_preview": false
+    }
   }
 ]

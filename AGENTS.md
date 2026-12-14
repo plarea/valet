@@ -44,7 +44,7 @@ the same recipes through the wrapper, e.g. `./scripts/just check`.
 | `just fmt` | Apply every formatter (Rust, TOML, Markdown, shell) |
 | `just fmt-check` | Check formatting without changing files |
 | `just lint` | Clippy, dependency policy, unused deps, platform-independence of `valet-core`, spelling, Markdown, shell, CI workflow and `.editorconfig` checks |
-| `just test` | Tests and doc tests |
+| `just test` | Rust tests, doc tests and the frontend tests (Node's test runner) |
 | `just docs` | Documentation links and `openspec validate --all --strict` |
 | `just check` | All of the above; **must pass before a change is done** |
 | `just ci` | What CI runs: `check`, commit messages, coverage |

@@ -86,3 +86,8 @@ The screens are real engine views in `crates/valet-app/fixtures/views.json`,
 built by a valet-core test from fixed events. When a change to the view
 makes that test fail, run `just fixtures` to rewrite the file and review the
 difference.
+
+The frontend's decisions (which input a key sends, highlighting, the parts
+of the details pane) are in `ui/model.js`, which must not touch the DOM.
+`crates/valet-app/test/ui.test.mjs` tests them against the fixtures with
+Node's test runner, in `just test`.

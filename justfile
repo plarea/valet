@@ -56,6 +56,7 @@ lint:
 test:
     cargo nextest run --workspace --locked --no-tests=pass
     cargo test --workspace --locked --doc
+    node --test crates/valet-app/test/ui.test.mjs
 
 # Rewrite crates/valet-app/fixtures/views.json, the engine views the frontend is developed and tested against
 fixtures:

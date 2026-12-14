@@ -529,7 +529,7 @@ one command.**
 | File | Pins |
 | --- | --- |
 | `rust-toolchain.toml` | Exact Rust version plus `rustfmt`, `clippy` and `llvm-tools-preview` (managed by rustup) |
-| `mise.toml` | Every other dev CLI below, with explicit backends; mise does not manage Rust. Node is pinned only to run the OpenSpec CLI |
+| `mise.toml` | Every other dev CLI below, with explicit backends; mise does not manage Rust. Node runs the OpenSpec CLI and the frontend tests |
 | `Cargo.lock` | Committed; cargo commands in `just` recipes run with `--locked` |
 
 ### 13.2 Checks
@@ -539,6 +539,7 @@ one command.**
 | Rust formatting | `rustfmt` (`rustfmt.toml`) | `cargo fmt --check` |
 | Rust lints | `clippy` | Lints configured once in `[workspace.lints]`; warnings are errors in CI |
 | Tests | `cargo-nextest` | Faster, isolated test runner; doc tests via `cargo test --doc` |
+| Frontend tests | `node --test` | DOM-free frontend logic against engine-generated views ([ADR-0015](decisions/0015-test-frontend-logic-with-node.md)) |
 | Coverage | `cargo-llvm-cov` | Reported in CI; threshold decided later |
 | Dependency policy | `cargo-deny` | Licenses, security advisories, banned/duplicate crates, allowed sources |
 | Unused dependencies | `cargo-machete` | Keeps the dependency tree clean |
@@ -563,7 +564,7 @@ A `justfile` is the single interface for humans, agents and CI:
 | `just fmt` | Apply all formatters (Rust, TOML, Markdown, shell) |
 | `just fmt-check` | Check formatting without changing files |
 | `just lint` | clippy, deny, machete, core-deps check, typos, rumdl, shellcheck, actionlint, editorconfig |
-| `just test` | nextest + doc tests |
+| `just test` | nextest, doc tests and frontend tests |
 | `just docs` | lychee + `openspec validate --all --strict` |
 | `just check` | `fmt-check` + `lint` + `test` + `docs`; runs offline |
 | `just ci` | Refresh advisory database, `check`, commit messages since the base, coverage |
