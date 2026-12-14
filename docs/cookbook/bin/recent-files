@@ -1,0 +1,11 @@
+#!/bin/sh
+# Prints the 50 newest files in a folder (default ~/Downloads) as Valet items.
+# Needs jq. Usage: recent-files [folder]
+set -eu
+
+dir=${1:-"$HOME/Downloads"}
+find "$dir" -maxdepth 1 -type f ! -name '.*' -exec stat -f '%m %N' {} + |
+  sort -rn |
+  head -n 50 |
+  cut -d ' ' -f 2- |
+  jq -R -c '{id: ., title: (split("/") | last), subtitle: .}'

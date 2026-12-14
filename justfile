@@ -25,7 +25,7 @@ fmt:
     biome format --write
     taplo fmt
     rumdl fmt .
-    shfmt --write scripts/
+    shfmt --write scripts/ docs/cookbook/bin/
 
 # Check formatting without changing files
 fmt-check:
@@ -33,7 +33,7 @@ fmt-check:
     biome format
     taplo fmt --check
     rumdl fmt --diff .
-    shfmt --diff scripts/
+    shfmt --diff scripts/ docs/cookbook/bin/
 
 # Lints, dependency policy and architecture rules
 lint:
@@ -43,7 +43,7 @@ lint:
     ./scripts/check-core-deps.sh
     typos
     rumdl check .
-    shellcheck scripts/*.sh scripts/just
+    shellcheck scripts/*.sh scripts/just docs/cookbook/bin/*
     actionlint
     editorconfig-checker
     biome lint --error-on-warnings

@@ -21,6 +21,11 @@ const TOPICS: &[Topic] = &[
         text: None,
     },
     Topic {
+        name: "cookbook",
+        about: "Copyable recipes: GitHub repos and PRs, tabs, clipboard, scripts",
+        text: Some(include_str!("../../../docs/cookbook.md")),
+    },
+    Topic {
         name: "items",
         about: "The JSON item format sources print",
         text: Some(include_str!("../../../docs/reference/items.md")),

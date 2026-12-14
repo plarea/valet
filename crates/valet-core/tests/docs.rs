@@ -43,3 +43,31 @@ fn configuration_doc_lists_every_builtin() {
         }
     }
 }
+
+/// Every fenced block with the given language.
+fn blocks(text: &str, language: &str) -> Vec<String> {
+    let fence = format!("```{language}\n");
+    let mut found = Vec::new();
+    let mut rest = text;
+    while let Some(start) = rest.find(&fence) {
+        let body = &rest[start + fence.len()..];
+        let end = body.find("```").unwrap();
+        found.push(body[..end].to_owned());
+        rest = &body[end + 3..];
+    }
+    found
+}
+
+#[test]
+fn cookbook_recipes_are_valid() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/cookbook.md");
+    let recipes = blocks(&fs::read_to_string(path).unwrap(), "toml");
+    assert!(recipes.len() >= 8, "found {} recipes", recipes.len());
+    for (index, recipe) in recipes.iter().enumerate() {
+        let dir = tempfile::TempDir::new().unwrap();
+        fs::write(dir.path().join("valet.toml"), recipe).unwrap();
+        let config = config::load(dir.path())
+            .unwrap_or_else(|problems| panic!("cookbook block {}: {problems:#?}", index + 1));
+        assert!(!config.commands.is_empty(), "cookbook block {}", index + 1);
+    }
+}
