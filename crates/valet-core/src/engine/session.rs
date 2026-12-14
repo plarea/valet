@@ -319,6 +319,22 @@ impl Session {
         frame.selected = step(frame.selected, delta, frame.ranked.len());
     }
 
+    /// Selects the item with `id` in the top frame's results; false if it is
+    /// not among them.
+    pub fn select_id(&mut self, id: &str) -> bool {
+        let frame = self.top_mut();
+        let found = frame.ranked.iter().position(|ranked| {
+            frame
+                .items
+                .get(ranked.index)
+                .is_some_and(|item| item.id.as_str() == id)
+        });
+        if let Some(index) = found {
+            frame.selected = index;
+        }
+        found.is_some()
+    }
+
     /// Selects row `index`, clamped.
     pub fn select(&mut self, index: usize) {
         let frame = self.top_mut();

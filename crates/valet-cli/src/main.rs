@@ -5,6 +5,8 @@
 //! config.
 
 mod doctor;
+mod list;
+mod run;
 mod validate;
 
 use std::path::PathBuf;
@@ -45,6 +47,41 @@ enum Command {
         #[arg(long, value_name = "DIR")]
         config: Option<PathBuf>,
     },
+    /// Run a command's source and print its ranked results, or run an action.
+    Run {
+        /// The command id.
+        command: String,
+        /// The query to filter (or pass to a query source).
+        #[arg(long, short)]
+        query: Option<String>,
+        /// Print the engine's view as JSON.
+        #[arg(long)]
+        json: bool,
+        /// Select the item with this id (with --action).
+        #[arg(long, value_name = "ID", requires = "action")]
+        select: Option<String>,
+        /// Run this action: a key chord such as `cmd+c` or an action name.
+        #[arg(long, value_name = "KEY_OR_NAME", requires = "select")]
+        action: Option<String>,
+        /// Print what the action would run instead of running it.
+        #[arg(long, requires = "action")]
+        dry_run: bool,
+        /// Config directory (default: `$XDG_CONFIG_HOME/valet` or `~/.config/valet`).
+        #[arg(long, value_name = "DIR")]
+        config: Option<PathBuf>,
+    },
+    /// List commands, sources or actions, including built-ins.
+    List {
+        /// What to list.
+        #[arg(value_enum)]
+        what: list::What,
+        /// Print JSON instead of text.
+        #[arg(long)]
+        json: bool,
+        /// Config directory (default: `$XDG_CONFIG_HOME/valet` or `~/.config/valet`).
+        #[arg(long, value_name = "DIR")]
+        config: Option<PathBuf>,
+    },
     /// Print the JSON Schema of the configuration file.
     Schema,
 }
@@ -55,6 +92,30 @@ fn main() -> ExitCode {
             config_dir(config).map(|dir| validate::run(&dir, json))
         }
         Command::Doctor { json, config } => config_dir(config).map(|dir| doctor::run(&dir, json)),
+        Command::Run {
+            command,
+            query,
+            json,
+            select,
+            action,
+            dry_run,
+            config,
+        } => config_dir(config).map(|dir| {
+            run::run(
+                &dir,
+                &run::Options {
+                    command: &command,
+                    query: query.as_deref(),
+                    json,
+                    select: select.as_deref(),
+                    action: action.as_deref(),
+                    dry_run,
+                },
+            )
+        }),
+        Command::List { what, json, config } => {
+            config_dir(config).map(|dir| list::run(&dir, what, json))
+        }
         Command::Schema => {
             println!(
                 "{}",

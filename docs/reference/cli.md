@@ -1,0 +1,35 @@
+# Command line
+
+`valet` works on your configuration directly; the launcher does not need to
+be running. Every command accepts `--config <dir>` (default
+`$XDG_CONFIG_HOME/valet`, or `~/.config/valet`). Commands with `--json` print
+one JSON document for scripts and agents.
+
+| Command | Does |
+| --- | --- |
+| `valet validate [--json]` | Check the configuration; every problem with `file:line:column` and a hint. Exit 1 on problems. |
+| `valet doctor [--json]` | Show the plugin environment: login shell capture, `PATH` with where each entry came from, config problems, programs that can't be found. See [environment](environment.md). |
+| `valet run <command> [-q <query>] [--json]` | Run a command's source the way the launcher does (environment, cache, mapping, ranking) and print the results, best first. `--json` prints the launcher's view: rows with highlight positions, counts, state, actions. Exit 1 if the source fails. |
+| `valet run <command> --select <id> --action <key or name> [--dry-run]` | Run an action on one item. `--action` takes a key chord (`cmd+c`, `enter`) or an action name. `--dry-run` prints what would run (built-in and value, or argv, args and stdin) without running it. |
+| `valet list commands\|sources\|actions [--json]` | List configured commands, built-in and configured sources, and built-in and configured actions. |
+| `valet schema` | Print the JSON Schema of config files. |
+
+## Examples
+
+```sh
+valet run repos --query val                      # ranked titles and subtitles
+valet run repos --query val --json | jq '.sections[0].rows[0]'
+valet run repos --select https://github.com/plarea/valet --action cmd+c --dry-run
+valet list actions --json
+```
+
+## Files Valet writes
+
+| Path | Contents |
+| --- | --- |
+| `$XDG_DATA_HOME/valet/frecency.json` (default `~/.local/share/valet`) | How often and how recently you chose each item, per command |
+| `$XDG_CACHE_HOME/valet/sources/` (default `~/.cache/valet`) | Cached source results for sources with `cache` |
+| `$XDG_CACHE_HOME/valet/plugins/<command>/` | `VALET_CACHE_DIR` for plugins |
+
+Built-in sources and actions (`builtin:…`) need the launcher's platform
+integration; from the CLI they currently fail with "not available yet".

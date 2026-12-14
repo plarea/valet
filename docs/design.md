@@ -396,7 +396,8 @@ with an explanation of why.
 
 ## 9. CLI
 
-The `valet` CLI is a first-class interface for humans, scripts and agents.
+The `valet` CLI is a first-class interface for humans, scripts and agents;
+see [`reference/cli.md`](reference/cli.md).
 
 | Command | Purpose |
 | --- | --- |

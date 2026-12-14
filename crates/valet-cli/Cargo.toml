@@ -16,7 +16,7 @@ valet-core = { path = "../valet-core" }
 clap.workspace = true
 serde_json.workspace = true
 # Runs the login shell capture (valet-core is async; ADR-0009).
-tokio = { workspace = true, features = ["rt"] }
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync"] }
 
 [dev-dependencies]
 tempfile.workspace = true

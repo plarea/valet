@@ -200,3 +200,176 @@ fn doctor_text_output() {
     assert!(text.contains("  /usr/bin  (shell)"), "{text}");
     assert!(text.ends_with("everything looks fine\n"), "{text}");
 }
+
+const RUNNABLE: &str = r#"
+[[command]]
+id = "repos"
+name = "Repos"
+source = { exec = ["sh", "-c", "echo '{\"id\":\"r1\",\"title\":\"valet\",\"subtitle\":\"launcher\",\"data\":{\"url\":\"https://x/valet\"}}'; echo '{\"id\":\"r2\",\"title\":\"intervals\",\"data\":{\"url\":\"https://x/intervals\"}}'"], cache = "1h" }
+actions = [
+    { key = "enter", name = "Open", run = "builtin:open", with = "{{data.url}}" },
+    { key = "cmd+e", name = "Echo", exec = ["sh", "-c", "cat > /dev/null; echo '{\"id\":\"e\",\"title\":\"echoed {{title}}\"}'"] },
+]
+
+[[command]]
+id = "broken"
+name = "Broken"
+source = { exec = ["sh", "-c", "echo 'gh auth login' >&2; exit 1"] }
+actions = [{ run = "builtin:open" }]
+"#;
+
+/// Runs `valet` with an isolated home, data and cache directory.
+fn valet_isolated(home: &std::path::Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_valet"))
+        .args(args)
+        .env_clear()
+        .env("HOME", home)
+        .env("PATH", "/usr/bin:/bin")
+        .env("SHELL", "/nonexistent/shell")
+        .output()
+        .unwrap()
+}
+
+fn stderr(output: &Output) -> String {
+    String::from_utf8(output.stderr.clone()).unwrap()
+}
+
+#[test]
+fn run_prints_ranked_results() {
+    let dir = config(RUNNABLE);
+    let path = dir.path().to_str().unwrap();
+    let output = valet_isolated(dir.path(), &["run", "repos", "--config", path]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(stdout(&output), "valet — launcher\nintervals\n");
+    let output = valet_isolated(dir.path(), &["run", "repos", "-q", "int", "--config", path]);
+    assert_eq!(stdout(&output), "intervals\n");
+}
+
+#[test]
+fn run_json_view() {
+    let dir = config(RUNNABLE);
+    let path = dir.path().to_str().unwrap();
+    let output = valet_isolated(
+        dir.path(),
+        &["run", "repos", "--query", "val", "--json", "--config", path],
+    );
+    assert!(output.status.success(), "{}", stderr(&output));
+    let view: Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(view["crumbs"], serde_json::json!(["Repos"]));
+    assert_eq!(view["sections"][0]["rows"][0]["title"], "valet");
+    assert_eq!(
+        view["sections"][0]["rows"][0]["positions"],
+        serde_json::json!([0, 1, 2])
+    );
+    assert_eq!(view["primary"], "Open");
+    // The second run is served from the cache written by the first.
+    let output = valet_isolated(dir.path(), &["run", "repos", "--json", "--config", path]);
+    let view: Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(view["state"]["kind"], "ready");
+    assert!(view["state"]["cached_at"].is_u64(), "{view}");
+}
+
+#[test]
+fn run_failure_exits_1() {
+    let dir = config(RUNNABLE);
+    let output = valet_isolated(
+        dir.path(),
+        &["run", "broken", "--config", dir.path().to_str().unwrap()],
+    );
+    assert_eq!(output.status.code(), Some(1));
+    let err = stderr(&output);
+    assert!(
+        err.contains("Couldn’t load Broken: sh exited with status 1."),
+        "{err}"
+    );
+    assert!(err.contains("gh auth login"), "{err}");
+}
+
+#[test]
+fn run_dry_run_action() {
+    let dir = config(RUNNABLE);
+    let path = dir.path().to_str().unwrap();
+    let output = valet_isolated(
+        dir.path(),
+        &[
+            "run",
+            "repos",
+            "--select",
+            "r1",
+            "--action",
+            "enter",
+            "--dry-run",
+            "--json",
+            "--config",
+            path,
+        ],
+    );
+    assert!(output.status.success(), "{}", stderr(&output));
+    let plan: Value = serde_json::from_str(stdout(&output).trim()).unwrap();
+    assert_eq!(
+        plan,
+        serde_json::json!({"action": "Open", "builtin": "open", "with": "https://x/valet"})
+    );
+}
+
+#[test]
+fn run_exec_action() {
+    let dir = config(RUNNABLE);
+    let path = dir.path().to_str().unwrap();
+    let output = valet_isolated(
+        dir.path(),
+        &[
+            "run", "repos", "--select", "r2", "--action", "Echo", "--config", path,
+        ],
+    );
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(stdout(&output), "echoed intervals\n");
+    // Built-ins have no provider yet.
+    let output = valet_isolated(
+        dir.path(),
+        &[
+            "run", "repos", "--select", "r2", "--action", "enter", "--config", path,
+        ],
+    );
+    assert_eq!(output.status.code(), Some(1));
+    assert!(
+        stderr(&output).contains("builtin:open is not available yet"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn run_unknown_command() {
+    let dir = config(RUNNABLE);
+    let output = valet_isolated(
+        dir.path(),
+        &["run", "nope", "--config", dir.path().to_str().unwrap()],
+    );
+    assert_eq!(output.status.code(), Some(1));
+    assert!(stderr(&output).contains("unknown command `nope`"));
+}
+
+#[test]
+fn list_builtins_and_commands() {
+    let dir = config(RUNNABLE);
+    let path = dir.path().to_str().unwrap();
+    let output = valet_isolated(dir.path(), &["list", "sources", "--config", path]);
+    assert!(output.status.success());
+    let text = stdout(&output);
+    for name in ["builtin:apps", "builtin:clipboard", "builtin:browser-tabs"] {
+        assert!(text.contains(name), "{text}");
+    }
+    let output = valet_isolated(
+        dir.path(),
+        &["list", "commands", "--json", "--config", path],
+    );
+    let commands: Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(commands[0]["id"], "repos");
+    let output = valet_isolated(dir.path(), &["list", "actions", "--config", path]);
+    assert!(
+        stdout(&output).contains("repos: Echo [cmd+e] — exec sh -c"),
+        "{}",
+        stdout(&output)
+    );
+}

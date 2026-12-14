@@ -189,13 +189,20 @@ fn plural(count: usize, noun: &str) -> String {
 }
 
 impl Session {
-    /// The snapshot of the top frame at `now` (Unix seconds).
+    /// The snapshot of the top frame at `now` (Unix seconds), with at most
+    /// [`VIEW_ROWS`] rows (more to reach the selection).
     #[must_use]
     pub fn view(&self, now: u64) -> View {
+        self.view_with_limit(now, VIEW_ROWS)
+    }
+
+    /// [`Self::view`] with at most `limit` rows (more to reach the selection).
+    #[must_use]
+    pub fn view_with_limit(&self, now: u64, limit: usize) -> View {
         let frame = self.top();
         let depth = self.stack.len();
         let at_root = matches!(frame.kind, FrameKind::Root);
-        let rows = self.rows();
+        let rows = self.rows(limit);
         let label = frame.kind.label().unwrap_or_default().to_owned();
         let cached_failure = matches!(
             frame.state,
@@ -261,9 +268,9 @@ impl Session {
         }
     }
 
-    fn rows(&self) -> Vec<Row> {
+    fn rows(&self, limit: usize) -> Vec<Row> {
         let frame = self.top();
-        let limit = VIEW_ROWS.max(frame.selected + 1);
+        let limit = limit.max(frame.selected + 1);
         let at_root = matches!(frame.kind, FrameKind::Root);
         frame
             .ranked
