@@ -139,10 +139,7 @@ Actions: `builtin:open`, `builtin:copy`, `builtin:paste`, `builtin:reveal`,
 `builtin:app.open`, `builtin:app.reveal`, `builtin:app.quit`,
 `builtin:tab.focus`, `builtin:tab.close`, `builtin:reload-environment`.
 
-Implemented so far: `builtin:apps`, `builtin:clipboard`, `builtin:open`,
-`builtin:copy`, `builtin:paste`, `builtin:reveal`, `builtin:app.*`,
-`builtin:clipboard.*` and `builtin:reload-environment`; the others fail with
-"not available yet".
+Every built-in in the catalog is implemented on macOS.
 
 `builtin:paste` and `builtin:clipboard.paste` put the text on the clipboard,
 close the launcher and press ⌘V in the app you were using. That needs the
@@ -178,6 +175,22 @@ id = "clipboard"
 name = "Clipboard history"
 hotkey = "cmd+shift+v"
 source = "builtin:clipboard"
+```
+
+`builtin:browser-tabs` lists the open tabs of a Chromium-based browser, window
+by window: Brave by default, or the browser named by `args.browser` ("Google
+Chrome", "Arc", "Microsoft Edge"). A browser that is not running shows no tabs
+and is not launched. The first time, macOS asks whether Valet may control the
+browser (System Settings → Privacy & Security → Automation). Defaults: Switch
+to tab (↵), Copy URL (⌘C) and Close tab (⌘W).
+
+```toml
+[[command]]
+id = "tabs"
+name = "Brave tabs"
+keyword = "t"
+source = "builtin:browser-tabs"
+# args = { browser = "Google Chrome" }
 ```
 
 ## Checking a config

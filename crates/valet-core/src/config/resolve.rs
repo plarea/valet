@@ -426,12 +426,19 @@ pub fn default_actions(source: &str) -> Vec<Action> {
         .iter()
         .filter_map(|default| {
             let builtin = builtins::find(default.action, Kind::Action)?;
+            let name = if default.name.is_empty() {
+                builtin.title
+            } else {
+                default.name
+            };
             Some(Action {
-                name: builtin.title.to_owned(),
+                name: name.to_owned(),
                 keys: default.key.parse().ok().into_iter().collect(),
                 kind: ActionKind::Builtin {
                     name: builtin.name.to_owned(),
-                    with: None,
+                    with: (!default.with.is_empty())
+                        .then(|| default.with.parse().ok())
+                        .flatten(),
                 },
                 timeout: None,
             })

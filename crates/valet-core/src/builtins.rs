@@ -116,53 +116,59 @@ pub const CATALOG: &[Builtin] = &[
     ),
 ];
 
-/// A default action of a built-in source: the built-in action and its key
-/// chord (empty: palette only).
+/// A built-in source's default action.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DefaultAction {
     /// The built-in action, without the prefix.
     pub action: &'static str,
     /// Its key chord, e.g. `cmd+shift+f`; empty for none.
     pub key: &'static str,
+    /// Its name; empty for the built-in's title.
+    pub name: &'static str,
+    /// Its `with` template; empty for none.
+    pub with: &'static str,
 }
+
+const fn default(action: &'static str, key: &'static str) -> DefaultAction {
+    DefaultAction {
+        action,
+        key,
+        name: "",
+        with: "",
+    }
+}
+
+const APP_DEFAULTS: &[DefaultAction] = &[
+    default("app.open", "enter"),
+    default("app.reveal", "cmd+shift+f"),
+    default("app.quit", ""),
+];
+
+const CLIPBOARD_DEFAULTS: &[DefaultAction] = &[
+    default("clipboard.set", "enter"),
+    default("clipboard.paste", "cmd+enter"),
+    default("clipboard.pin", "cmd+p"),
+    default("clipboard.delete", "ctrl+backspace"),
+];
+
+const TAB_DEFAULTS: &[DefaultAction] = &[
+    default("tab.focus", "enter"),
+    DefaultAction {
+        name: "Copy URL",
+        with: "{{data.url}}",
+        ..default("copy", "cmd+c")
+    },
+    default("tab.close", "cmd+w"),
+];
 
 /// The actions a command with built-in source `source` gets when it has no
 /// `actions`; empty when the source has none.
 #[must_use]
 pub fn default_actions(source: &str) -> &'static [DefaultAction] {
     match source {
-        "apps" => &[
-            DefaultAction {
-                action: "app.open",
-                key: "enter",
-            },
-            DefaultAction {
-                action: "app.reveal",
-                key: "cmd+shift+f",
-            },
-            DefaultAction {
-                action: "app.quit",
-                key: "",
-            },
-        ],
-        "clipboard" => &[
-            DefaultAction {
-                action: "clipboard.set",
-                key: "enter",
-            },
-            DefaultAction {
-                action: "clipboard.paste",
-                key: "cmd+enter",
-            },
-            DefaultAction {
-                action: "clipboard.pin",
-                key: "cmd+p",
-            },
-            DefaultAction {
-                action: "clipboard.delete",
-                key: "ctrl+backspace",
-            },
-        ],
+        "apps" => APP_DEFAULTS,
+        "clipboard" => CLIPBOARD_DEFAULTS,
+        "browser-tabs" => TAB_DEFAULTS,
         _ => &[],
     }
 }
@@ -203,6 +209,13 @@ mod tests {
                         default.key.parse::<crate::config::KeyChord>().is_ok(),
                         "{}",
                         default.key
+                    );
+                }
+                if !default.with.is_empty() {
+                    assert!(
+                        default.with.parse::<crate::template::Template>().is_ok(),
+                        "{}",
+                        default.with
                     );
                 }
             }

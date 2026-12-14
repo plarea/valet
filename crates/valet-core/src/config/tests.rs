@@ -554,3 +554,19 @@ source = "builtin:clipboard"
         crate::config::DEFAULT_CLIPBOARD_HISTORY
     );
 }
+
+#[test]
+fn browser_tabs_defaults_copy_the_url() {
+    let config = load_ok(&[(
+        "valet.toml",
+        "[[command]]\nid = \"tabs\"\nname = \"Tabs\"\nsource = \"builtin:browser-tabs\"\n",
+    )]);
+    let actions = &config.commands[0].actions;
+    let names: Vec<&str> = actions.iter().map(|action| action.name.as_str()).collect();
+    assert_eq!(names, ["Switch to tab", "Copy URL", "Close tab"]);
+    let ActionKind::Builtin { name, with } = &actions[1].kind else {
+        panic!("builtin");
+    };
+    assert_eq!(name, "copy");
+    assert_eq!(with.as_ref().unwrap().to_string(), "{{data.url}}");
+}

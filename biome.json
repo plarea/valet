@@ -6,7 +6,13 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["crates/valet-app/ui/**", "crates/valet-app/*.json", "crates/valet-app/capabilities/**", "biome.json"]
+    "includes": [
+      "crates/valet-app/ui/**",
+      "crates/valet-app/*.json",
+      "crates/valet-app/capabilities/**",
+      "crates/valet-builtins/src/jxa/**",
+      "biome.json"
+    ]
   },
   "formatter": {
     "indentStyle": "space",
