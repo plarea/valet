@@ -577,6 +577,14 @@ portability promise honest.
 Each item is planned as an **OpenSpec change** (`openspec/changes/<name>`).
 The order is chosen to prove the riskiest parts (window UX, protocol) first.
 
+**Status (2026-12-13):** Milestones 0–3 are implemented; each change is
+archived under `openspec/changes/archive/`. Additions along the way:
+`root-apps` (apps in root search) and `builtin-paste` (split out of
+`builtin-clipboard`). In `builtin-core-actions`, "shell run" is an `exec`
+action and "notify" is the `notify` directive (plugin protocol), so neither
+needed a built-in. The schema-generated reference became `valet docs
+builtins` (generated from the catalog) plus `valet schema`.
+
 ### Milestone 0: foundation
 
 1. **`bootstrap-workspace`**: Cargo workspace skeleton, `rust-toolchain.toml`,
