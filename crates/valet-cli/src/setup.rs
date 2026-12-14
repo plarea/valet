@@ -104,7 +104,7 @@ impl Setup {
         note(
             "Automation (browser tabs)",
             &[
-                "macOS asks the first time a browser-tabs command runs; click OK.",
+                "macOS asks the first time a plugin such as browser-tabs controls a browser; click OK.",
                 "To change it later: System Settings › Privacy & Security › Automation › Valet.",
             ],
         );

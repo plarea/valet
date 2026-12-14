@@ -565,19 +565,35 @@ source = "builtin:clipboard"
 }
 
 #[test]
-fn browser_tabs_defaults_copy_the_url() {
-    let config = load_ok(&[(
+fn retired_browser_tabs_point_to_the_plugin() {
+    let problems = problems(&[(
         "valet.toml",
-        "[[command]]\nid = \"tabs\"\nname = \"Tabs\"\nsource = \"builtin:browser-tabs\"\n",
+        r#"
+[[command]]
+id = "tabs"
+name = "Tabs"
+source = "builtin:browser-tabs"
+
+[[command]]
+id = "close"
+name = "Close"
+source = { exec = ["true"] }
+actions = [{ run = "builtin:tab.close" }]
+"#,
     )]);
-    let actions = &config.commands[0].actions;
-    let names: Vec<&str> = actions.iter().map(|action| action.name.as_str()).collect();
-    assert_eq!(names, ["Switch to tab", "Copy URL", "Close tab"]);
-    let ActionKind::Builtin { name, with } = &actions[1].kind else {
-        panic!("builtin");
-    };
-    assert_eq!(name, "copy");
-    assert_eq!(with.as_ref().unwrap().to_string(), "{{data.url}}");
+    let messages: Vec<&str> = problems.iter().map(|p| p.message.as_str()).collect();
+    assert_eq!(
+        messages,
+        [
+            "built-in source `builtin:browser-tabs` was removed",
+            "built-in action `builtin:tab.close` was removed",
+        ]
+    );
+    assert!(
+        problems
+            .iter()
+            .all(|p| p.hint.as_deref().unwrap().contains("`browser-tabs` plugin"))
+    );
 }
 
 #[test]

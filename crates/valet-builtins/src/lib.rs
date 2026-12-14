@@ -3,7 +3,6 @@
 
 mod apps;
 pub mod clipboard;
-mod tabs;
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -171,7 +170,7 @@ async fn output(
 }
 
 impl Builtins for Provider {
-    fn source(&self, name: &str, request: SourceRequest) -> BoxFuture<Result<Vec<Item>, Failure>> {
+    fn source(&self, name: &str, _request: SourceRequest) -> BoxFuture<Result<Vec<Item>, Failure>> {
         let name = name.to_owned();
         let programs = self.programs.clone();
         let history = self.history.clone();
@@ -184,14 +183,6 @@ impl Builtins for Provider {
                 "clipboard" => {
                     let entries = open_history(history)?.entries()?;
                     Ok(clipboard::items(&entries, unix_now()))
-                }
-                "browser-tabs" => {
-                    let programs = programs.ok_or_else(|| unsupported(&name))?;
-                    let browser = tabs::browser(&request.args);
-                    let listed = output(programs.osascript, tabs::list_args(&browser), None)
-                        .await
-                        .map_err(|failure| tabs::explain(failure, &browser))?;
-                    tabs::parse(&listed, &browser)
                 }
                 _ => Err(not_available(&name)),
             }
@@ -247,27 +238,6 @@ impl Builtins for Provider {
                     let mut outcome = ActionOutcome::close();
                     outcome.notifications.push("Copied".to_owned());
                     return Ok(outcome);
-                }
-                "tab.focus" | "tab.close" => {
-                    let programs = programs.ok_or_else(|| unsupported(&name))?;
-                    let first = items
-                        .first()
-                        .ok_or_else(|| Failure::new("no item to act on"))?;
-                    let (browser, tab) = tabs::target(first)?;
-                    if name == "tab.focus" {
-                        run(programs.osascript, tabs::focus_args(&browser, &tab), None)
-                            .await
-                            .map_err(|failure| tabs::explain(failure, &browser))?;
-                        return Ok(ActionOutcome::close());
-                    }
-                    let ids = items
-                        .iter()
-                        .map(|item| tabs::target(item).map(|(_, tab)| tab))
-                        .collect::<Result<Vec<_>, _>>()?;
-                    run(programs.osascript, tabs::close_args(&browser, ids), None)
-                        .await
-                        .map_err(|failure| tabs::explain(failure, &browser))?;
-                    return Ok(ActionOutcome::reload());
                 }
                 "open" | "copy" | "reveal" | "app.open" | "app.reveal" | "app.quit" => {}
                 _ => return Err(not_available(&name)),

@@ -359,7 +359,7 @@ fn list_builtins_and_commands() {
     let output = valet_isolated(dir.path(), &["list", "sources", "--config", path]);
     assert!(output.status.success());
     let text = stdout(&output);
-    for name in ["builtin:apps", "builtin:clipboard", "builtin:browser-tabs"] {
+    for name in ["builtin:apps", "builtin:clipboard"] {
         assert!(text.contains(name), "{text}");
     }
     let output = valet_isolated(
@@ -466,7 +466,7 @@ fn docs_topics() {
     let output = valet(&["docs"]);
     assert!(stdout(&output).contains("builtins"));
     let output = valet(&["docs", "builtins"]);
-    assert!(stdout(&output).contains("`builtin:browser-tabs`"));
+    assert!(stdout(&output).contains("`builtin:clipboard`"));
     let output = valet(&["docs", "nope"]);
     assert_eq!(output.status.code(), Some(1));
     assert!(stderr(&output).contains("topics: configuration"));

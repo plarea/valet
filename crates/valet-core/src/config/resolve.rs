@@ -491,6 +491,15 @@ fn resolve_source_name(
         if builtins::find(builtin, Kind::Source).is_some() {
             return Some(Source::Builtin(builtin.to_owned()));
         }
+        if let Some(replacement) = builtins::retired(builtin, Kind::Source) {
+            check.report(
+                file,
+                span,
+                format!("built-in source `{name}` was removed"),
+                Some(format!("it was replaced by {replacement}")),
+            );
+            return None;
+        }
         let hint = closest(builtin, builtins::names(Kind::Source))
             .map(|known| format!("did you mean `{PREFIX}{known}`?"))
             .or_else(|| Some(format!("built-in sources: {}", prefixed(Kind::Source))));
@@ -707,7 +716,17 @@ fn resolve_builtin_action(
     let found = name
         .strip_prefix(PREFIX)
         .and_then(|builtin| builtins::find(builtin, Kind::Action));
-    if found.is_none() {
+    if found.is_none()
+        && let Some(replacement) =
+            builtins::retired(name.strip_prefix(PREFIX).unwrap_or(name), Kind::Action)
+    {
+        check.report(
+            file,
+            &run.span(),
+            format!("built-in action `{name}` was removed"),
+            Some(format!("it was replaced by {replacement}")),
+        );
+    } else if found.is_none() {
         let hint = closest(
             name.strip_prefix(PREFIX).unwrap_or(name),
             builtins::names(Kind::Action),

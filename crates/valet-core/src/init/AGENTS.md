@@ -48,9 +48,11 @@ A **command** is a **source** of items plus **actions** on the selected item.
   arguments. `exec` is always an array: there is no shell unless you write
   `["sh", "-c", "..."]`.
 - The first action runs on Enter; give others `key = "cmd+c"` and so on.
-  Built-in sources (`builtin:apps`, `builtin:clipboard`,
-  `builtin:browser-tabs`) come with default actions when `actions` is left
-  out.
+  Built-in sources (`builtin:apps`, `builtin:clipboard`) come with default
+  actions when `actions` is left out.
+- Prefer plugins to new built-ins: `bin/` is on the plugins' `PATH`, and
+  `bin/browser-tabs` is a complete example (a source plus actions that print
+  `notify` and `reload` directives).
 
 ## Quicklinks
 

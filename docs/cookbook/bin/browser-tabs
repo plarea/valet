@@ -14,6 +14,21 @@ if [[ "${command}" == list && $# -eq 0 ]]; then set -- "Brave Browser"; fi
 
 exec osascript -l JavaScript - "${command}" "$@" <<'JXA'
 function run(argv) {
+  try {
+    return main(argv);
+  } catch (error) {
+    // -1743: the user has not allowed Valet to control this browser.
+    if (error.errorNumber === -1743) {
+      throw new Error(
+        `Valet may not control ${argv[1]}. Allow it in System Settings → ` +
+          "Privacy & Security → Automation.",
+      );
+    }
+    throw error;
+  }
+}
+
+function main(argv) {
   const [command, browser, ...ids] = argv;
   const app = Application(browser);
   if (command === "list") {

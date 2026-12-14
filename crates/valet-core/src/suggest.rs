@@ -41,7 +41,7 @@ mod tests {
 
     #[test]
     fn closest_candidate() {
-        let names = ["clipboard", "apps", "browser-tabs"];
+        let names = ["clipboard", "apps"];
         assert_eq!(closest("clipbaord", names), Some("clipboard"));
         assert_eq!(closest("CLIPBOARD", names), Some("clipboard"));
         assert_eq!(closest("weather", names), None);

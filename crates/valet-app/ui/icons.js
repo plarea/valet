@@ -36,7 +36,6 @@ const BUILTIN_ICONS = {
   "builtin:clipboard": "clipboard",
   "builtin:clipboard.clear": "clipboard",
   "builtin:apps": "apps",
-  "builtin:browser-tabs": "tabs",
   "builtin:files": "folder",
   "builtin:reload-environment": "reload",
 };

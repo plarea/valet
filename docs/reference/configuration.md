@@ -171,13 +171,19 @@ with no value is an error rather than an empty string.
 
 ## Built-ins
 
-Sources: `builtin:apps`, `builtin:clipboard`, `builtin:browser-tabs`.
+Sources: `builtin:apps`, `builtin:clipboard`.
 
 Actions: `builtin:open`, `builtin:copy`, `builtin:paste`, `builtin:reveal`,
 `builtin:clipboard.set`, `builtin:clipboard.paste`, `builtin:clipboard.pin`,
 `builtin:clipboard.delete`, `builtin:clipboard.clear`,
 `builtin:app.open`, `builtin:app.reveal`, `builtin:app.quit`,
-`builtin:tab.focus`, `builtin:tab.close`, `builtin:reload-environment`.
+`builtin:reload-environment`.
+
+Browser tabs are not a built-in: they are the `browser-tabs` plugin, which
+`valet init` writes to `bin/browser-tabs`. See the
+[cookbook recipe](../cookbook.md#browser-tabs). A config that still uses
+`builtin:browser-tabs`, `builtin:tab.focus` or `builtin:tab.close` fails
+validation with a pointer to it.
 
 Every built-in in the catalog is implemented on macOS.
 
@@ -220,23 +226,6 @@ id = "clipboard"
 name = "Clipboard history"
 hotkey = "cmd+shift+v"
 source = "builtin:clipboard"
-```
-
-`builtin:browser-tabs` lists the open tabs of a Chromium-based browser, window
-by window: Brave by default, or the browser named by `args.browser` ("Google
-Chrome", "Arc", "Microsoft Edge"). A browser that is not running shows no tabs
-and is not launched. The first time, macOS asks whether Valet may control the
-browser (System Settings → Privacy & Security → Automation › Valet; see
-[installing](../install.md#permissions)). Defaults: Switch
-to tab (↵), Copy URL (⌘C) and Close tab (⌘W).
-
-```toml
-[[command]]
-id = "tabs"
-name = "Brave tabs"
-keyword = "t"
-source = "builtin:browser-tabs"
-# args = { browser = "Google Chrome" }
 ```
 
 ## Checking a config

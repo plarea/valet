@@ -6,8 +6,9 @@
   <!-- A menu-bar-less accessory app: no Dock icon, no app menu. -->
   <key>LSUIElement</key>
   <true/>
-  <!-- Shown in the Automation prompt when a browser-tabs command first runs. -->
+  <!-- Shown in the Automation prompt when a plugin such as browser-tabs first
+    scripts another app; plugins run as Valet's child processes. -->
   <key>NSAppleEventsUsageDescription</key>
-  <string>Valet lists, switches to and closes browser tabs for your tab commands.</string>
+  <string>Valet's plugins, such as browser-tabs, control other apps for your commands.</string>
 </dict>
 </plist>

@@ -51,11 +51,6 @@ const fn action(name: &'static str, title: &'static str, description: &'static s
 pub const CATALOG: &[Builtin] = &[
     source("apps", "Applications", "Installed applications"),
     source("clipboard", "Clipboard history", "Recent clipboard entries"),
-    source(
-        "browser-tabs",
-        "Browser tabs",
-        "Open tabs of a Chromium-based browser; args: `browser` (default \"Brave Browser\")",
-    ),
     action(
         "open",
         "Open",
@@ -108,12 +103,6 @@ pub const CATALOG: &[Builtin] = &[
         "Show an application bundle in Finder",
     ),
     action("app.quit", "Quit", "Quit a running application"),
-    action(
-        "tab.focus",
-        "Switch to tab",
-        "Bring a browser tab to the front",
-    ),
-    action("tab.close", "Close tab", "Close a browser tab"),
     action(
         "reload-environment",
         "Reload environment",
@@ -171,16 +160,6 @@ const CLIPBOARD_DEFAULTS: &[DefaultAction] = &[
     },
 ];
 
-const TAB_DEFAULTS: &[DefaultAction] = &[
-    default("tab.focus", "enter"),
-    DefaultAction {
-        name: "Copy URL",
-        with: "{{data.url}}",
-        ..default("copy", "cmd+c")
-    },
-    default("tab.close", "cmd+w"),
-];
-
 /// The actions a command with built-in source `source` gets when it has no
 /// `actions`; empty when the source has none.
 #[must_use]
@@ -188,7 +167,6 @@ pub fn default_actions(source: &str) -> &'static [DefaultAction] {
     match source {
         "apps" => APP_DEFAULTS,
         "clipboard" => CLIPBOARD_DEFAULTS,
-        "browser-tabs" => TAB_DEFAULTS,
         _ => &[],
     }
 }
@@ -245,6 +223,28 @@ pub fn reference() -> String {
         }
     }
     out
+}
+
+/// Built-ins that were removed, with what replaced them (ADR-0013).
+const RETIRED: &[(&str, Kind, &str)] = &[
+    ("browser-tabs", Kind::Source, BROWSER_TABS_PLUGIN),
+    ("tab.focus", Kind::Action, BROWSER_TABS_PLUGIN),
+    ("tab.close", Kind::Action, BROWSER_TABS_PLUGIN),
+];
+
+const BROWSER_TABS_PLUGIN: &str = concat!(
+    "the `browser-tabs` plugin: `valet init` writes it to `bin/browser-tabs`, ",
+    "and the \"Browser tabs\" recipe in `valet docs cookbook` shows the command to paste",
+);
+
+/// What replaced the removed built-in `name` (without the prefix), if it
+/// was removed.
+#[must_use]
+pub fn retired(name: &str, kind: Kind) -> Option<&'static str> {
+    RETIRED
+        .iter()
+        .find(|(retired, retired_kind, _)| *retired == name && *retired_kind == kind)
+        .map(|(_, _, replacement)| *replacement)
 }
 
 /// Looks up a built-in by name (without the prefix) and kind.

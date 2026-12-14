@@ -69,38 +69,20 @@ actions = [
 ## Browser tabs
 
 Switch to a tab of Brave by typing part of its title; ⌘C copies its URL, ⌘W
-closes it. macOS asks once whether Valet may control the browser. For another
-Chromium-based browser, change `browser`.
-
-```toml
-[[command]]
-id = "brave-tabs"
-name = "Brave tabs"
-keyword = "t"
-hotkey = "ctrl+alt+t"
-source = "builtin:browser-tabs"
-args = { browser = "Brave Browser" }
-
-[[command]]
-id = "chrome-tabs"
-name = "Chrome tabs"
-source = "builtin:browser-tabs"
-args = { browser = "Google Chrome" }
-```
-
-## Browser tabs from a script
-
-The same without the built-in: a script lists the tabs and the actions call
-it back, so you can change what it shows or does. Copy
-[`cookbook/bin/browser-tabs`](cookbook/bin/browser-tabs) to
-`~/.config/valet/bin/` and make it executable (`chmod +x`). Closing a tab
-keeps the list open without it: the script prints a `reload` directive.
+closes it and keeps the list open (the script prints a `reload` directive).
+The tabs come from [`browser-tabs`](cookbook/bin/browser-tabs), a short
+script that `valet init` writes to `~/.config/valet/bin/`; edit it to change
+what it shows or does. macOS asks once whether Valet may control the
+browser. For Chrome, Arc or Edge, use its name ("Google Chrome") instead of
+"Brave Browser".
 
 ```toml
 [[command]]
 id = "tabs"
 name = "Browser tabs"
+keyword = "t"
 hotkey = "cmd+shift+'"
+icon = { symbol = "tabs" }
 source = { exec = ["browser-tabs", "list", "Brave Browser"] }
 actions = [
   { key = "enter", name = "Switch to tab", exec = ["browser-tabs", "focus", "{{data.browser}}", "{{id}}"] },
@@ -108,6 +90,10 @@ actions = [
   { key = "cmd+w", name = "Close tab", exec = ["browser-tabs", "close", "{{data.browser}}", "{{id}}"] },
 ]
 ```
+
+If you set up Valet before `valet init` wrote the script, copy it from the
+link above into `~/.config/valet/bin/` and make it executable
+(`chmod +x`).
 
 ## Clipboard history
 

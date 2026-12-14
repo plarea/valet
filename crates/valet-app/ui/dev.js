@@ -6,7 +6,7 @@
 const commands = [
   ["Clipboard history", "builtin:clipboard", null, ["⌘", "⇧", "V"], [0, 1]],
   ["Plarea repos", "plarea-repos", "gh", [], []],
-  ["Brave tabs", "builtin:browser-tabs", "tab", ["⌥", "T"], []],
+  ["Brave tabs", "browser-tabs", "tab", ["⌥", "T"], []],
   ["Reload environment", "builtin:reload-environment", null, [], []],
   ["Calculator", "qalc", "=", [], []],
 ];

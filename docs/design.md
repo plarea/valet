@@ -217,6 +217,14 @@ Built-in sources and actions (apps, clipboard, open URL, copy, paste, …) are
 implemented natively for speed but **use the same item model**, so built-in
 and user-defined pieces mix freely. They are named `builtin:<name>`.
 
+Valet is a framework: native code provides **primitives** (actions such as
+open, copy and paste; data only the app can collect, such as clipboard
+history and the app index; the protocol and engine), and **features are
+plugins** built on them
+([ADR-0013](decisions/0013-primitives-over-built-in-features.md)). Every
+built-in feature must be reproducible as a cookbook recipe. Browser tabs are
+the first-party `browser-tabs` plugin, which `valet init` writes to `bin/`.
+
 ---
 
 ## 5. Configuration
@@ -385,7 +393,7 @@ crates/
 | Focus return | Remember the frontmost app on open, re-activate it on close | Required for paste-into-app flows |
 | Clipboard history | Background watcher polling `NSPasteboard.changeCount` (no change notifications exist); stored in SQLite | Skip entries marked `org.nspasteboard.ConcealedType` / `TransientType` (password managers) |
 | Auto-paste | Restore focus, then synthesize `cmd+v` | Requires **Accessibility** permission; guided onboarding |
-| Browser tabs | AppleScript/JXA against Chromium's scripting dictionary (Brave, Chrome, Arc, Edge) | Requires **Automation** permission per browser; browser is a parameter |
+| Browser tabs | The `browser-tabs` plugin: JXA against Chromium's scripting dictionary (Brave, Chrome, Arc, Edge) | Requires **Automation** permission per browser, attributed to Valet (the plugin is its child); browser is a parameter |
 | Installed apps | Spotlight query for app bundles, plus scanning the Applications folders as a fallback | Open/focus via `NSWorkspace` |
 | Secrets | macOS Keychain | Referenced from config, never stored in it (§11) |
 
@@ -472,7 +480,7 @@ See [ADR-0002](decisions/0002-use-openspec-for-spec-driven-development.md).
   reviewed before code is written, implemented, then archived into the specs.
 - Planned capabilities (spec names): `item-model`, `plugin-protocol`,
   `configuration`, `environment`, `engine`, `ranking`, `launcher-ui`, `cli`,
-  `builtin-apps`, `builtin-clipboard`, `builtin-browser-tabs`, `agent-docs`.
+  `builtin-apps`, `builtin-clipboard`, `tabs-plugin`, `agent-docs`.
 - `openspec validate --all` runs in `just check` and CI.
 
 ### 12.2 Architecture decisions with MADR
@@ -631,7 +639,8 @@ app, and the launcher's new rows and default keys.
 
 ### Milestone 3: integrations and docs
 
-12. **`builtin-browser-tabs`**: Chromium tabs source, focus/close actions.
+12. **`builtin-browser-tabs`**: Chromium tabs source, focus/close actions
+    (later retired for the `browser-tabs` plugin, ADR-0013).
 13. **`agent-docs`**: `AGENTS.md` template, `valet init`, `valet docs`,
     `llms.txt`, generated reference from the schema.
 14. **`cookbook`**: GitHub repos/PRs, clone URLs, and other recipes, all
