@@ -35,8 +35,10 @@ pub enum Input {
     Action { index: usize },
     /// Another chord with ⌘, ⌃ or ⌥, e.g. `cmd+c`.
     Key { chord: String },
-    /// The banner's Open log button.
+    /// The banner's or the preview's Open log button.
     OpenLog,
+    /// ⌘Y or the Preview button.
+    TogglePreview,
 }
 
 /// Applies `input` to the session and emits the new view.
@@ -78,11 +80,17 @@ pub async fn input(app: AppHandle, state: State<'_, AppState>, input: Input) -> 
             .and_then(|chord| session.key(&chord, now))
             .unwrap_or_default(),
         Input::OpenLog => {
-            if let Some(banner) = session.view(now).banner {
-                open_log(&state, &banner.log);
+            let log = session
+                .view(now)
+                .banner
+                .map(|banner| banner.log)
+                .or_else(|| session.preview_log());
+            if let Some(log) = log {
+                open_log(&state, &log);
             }
             Vec::new()
         }
+        Input::TogglePreview => session.toggle_preview(),
     };
     engine::apply(&app, &mut engine, effects);
     Ok(())
@@ -101,7 +109,7 @@ pub fn view(state: State<'_, AppState>) -> View {
     state.lock().session.view(unix_now())
 }
 
-/// Writes the failed source's stderr to the log file and opens it.
+/// Writes the failed source's or preview's stderr to the log file and opens it.
 fn open_log(state: &AppState, log: &str) {
     let path = state.paths.log();
     let written = path

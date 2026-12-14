@@ -32,6 +32,9 @@ pub const SOURCE_TIMEOUT: Duration = Duration::from_secs(10);
 /// Default timeout for actions.
 pub const ACTION_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// Default timeout for preview programs.
+pub const PREVIEW_TIMEOUT: Duration = Duration::from_secs(10);
+
 /// How much of a plugin's stderr is kept for error reports.
 pub const STDERR_LIMIT: usize = 16 * 1024;
 
@@ -86,6 +89,15 @@ impl Invocation {
     pub fn action(argv: Vec<String>, env: Env, context: Context) -> Self {
         Self {
             timeout: ACTION_TIMEOUT,
+            ..Self::source(argv, env, context)
+        }
+    }
+
+    /// A preview run with the default preview timeout.
+    #[must_use]
+    pub fn preview(argv: Vec<String>, env: Env, context: Context) -> Self {
+        Self {
+            timeout: PREVIEW_TIMEOUT,
             ..Self::source(argv, env, context)
         }
     }
@@ -311,6 +323,35 @@ pub async fn run_source_raw(invocation: &Invocation) -> Result<(Vec<u8>, String)
     let stderr = process::run(
         invocation,
         None,
+        process::Stdout::Raw {
+            buf: &mut buf,
+            limit: RAW_OUTPUT_LIMIT,
+        },
+    )
+    .await?;
+    Ok((buf, stderr))
+}
+
+/// Runs a preview program with `[item]` as its input and returns all of its
+/// stdout and the end of its stderr (`preview-pane` spec).
+///
+/// Dropping the returned future cancels the run.
+///
+/// # Errors
+///
+/// As for [`run_source_raw`].
+pub async fn run_preview(
+    invocation: &Invocation,
+    item: &Item,
+) -> Result<(Vec<u8>, String), RunError> {
+    let input = serde_json::to_vec(&[item]).map_err(|err| RunError::Io {
+        program: invocation.program().to_owned(),
+        source: err.into(),
+    })?;
+    let mut buf = Vec::new();
+    let stderr = process::run(
+        invocation,
+        Some(input),
         process::Stdout::Raw {
             buf: &mut buf,
             limit: RAW_OUTPUT_LIMIT,

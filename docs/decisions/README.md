@@ -34,3 +34,4 @@ specified in [`/openspec/specs`](../../openspec/specs/)
 | [0011](0011-launcher-frontend-toolchain.md) | Plain HTML, CSS and JavaScript for the launcher frontend | accepted |
 | [0012](0012-macos-packaging-and-distribution.md) | Package Valet with the Tauri bundler and distribute it through a Homebrew cask | accepted |
 | [0013](0013-primitives-over-built-in-features.md) | Build features as plugins on native primitives, not as built-ins | accepted |
+| [0014](0014-render-markdown-previews-in-rust.md) | Render Markdown previews in Rust with pulldown-cmark | accepted |

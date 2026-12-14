@@ -29,6 +29,11 @@ export const ICONS = {
   warning: ["M12 4l9 16H3z", "M12 10v4.5", "M12 17.2v.1"],
   search: [circle(11, 11, 7), "M20 20l-3.5-3.5"],
   chevron: ["M9 6l6 6-6 6"],
+  spinner: ["M21 12a9 9 0 1 1-3-6.7"],
+  "eye-off": [
+    "M3 3l18 18",
+    "M10.6 6.1A9.8 9.8 0 0 1 12 6c5 0 9 6 9 6a17 17 0 0 1-2.6 3.2M6.6 6.6C4.4 8.1 3 12 3 12s4 6 9 6c1.6 0 3-.4 4.3-1.1",
+  ],
 };
 
 /** Built-in sources and their icons, for command rows without one. */

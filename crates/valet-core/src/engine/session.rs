@@ -1,11 +1,13 @@
 //! The launcher's state: navigation stack, queries, selection, actions.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Map, Value, json};
 
+use super::preview::PreviewEntry;
 use super::view::{Notice, NoticeKind};
 use super::{
     ActionOutcome, ActionRun, ActionRunKind, CachePolicy, Effect, Event, Failure, FrameId,
@@ -38,6 +40,8 @@ pub(super) struct Frame {
     pub(super) pending: Option<Vec<Item>>,
     pub(super) ranked: Vec<Ranked>,
     pub(super) state: SourceState,
+    /// Preview program results by item id, kept while the frame is open.
+    pub(super) previews: HashMap<String, PreviewEntry>,
 }
 
 /// What a frame lists.
@@ -88,8 +92,8 @@ pub(super) struct Palette {
 #[derive(Debug, Clone)]
 pub struct Session {
     pub(super) config: Arc<Config>,
-    env: Env,
-    plugin_cache: Option<PathBuf>,
+    pub(super) env: Env,
+    pub(super) plugin_cache: Option<PathBuf>,
     pub(super) frecency: Frecency,
     pub(super) stack: Vec<Frame>,
     next_id: FrameId,
@@ -98,6 +102,10 @@ pub struct Session {
     actions_in_flight: usize,
     /// The actions of an app selected in root search.
     root_actions: Vec<Action>,
+    /// Whether the details pane is shown in lists that can preview (⌘Y).
+    pub(super) preview_on: bool,
+    /// The preview run in progress: its frame and item id.
+    pub(super) preview_run: Option<(FrameId, String)>,
 }
 
 /// A row in root search.
@@ -122,6 +130,7 @@ impl Session {
         plugin_cache: Option<PathBuf>,
         now: u64,
     ) -> Self {
+        let config_preview = config.preview;
         let mut session = Self {
             config,
             env,
@@ -133,6 +142,8 @@ impl Session {
             notice: None,
             actions_in_flight: 0,
             root_actions: crate::config::default_actions("apps"),
+            preview_on: config_preview,
+            preview_run: None,
         };
         let root = session.new_frame(FrameKind::Root, Vec::new(), String::new());
         session.stack.push(root);
@@ -216,6 +227,7 @@ impl Session {
             pending: None,
             ranked: Vec::new(),
             state: SourceState::Idle,
+            previews: HashMap::new(),
         }
     }
 
@@ -223,7 +235,7 @@ impl Session {
         self.stack.last().expect("the root frame is never popped")
     }
 
-    fn top_mut(&mut self) -> &mut Frame {
+    pub(super) fn top_mut(&mut self) -> &mut Frame {
         self.stack
             .last_mut()
             .expect("the root frame is never popped")
@@ -630,11 +642,14 @@ impl Session {
     pub fn reset(&mut self, now: u64) -> Vec<Effect> {
         self.palette = None;
         self.notice = None;
-        let effects = self
+        let mut effects: Vec<Effect> = self
             .stack
             .drain(1..)
             .map(|frame| Effect::Cancel { frame: frame.id })
             .collect();
+        if self.preview_run.take().is_some() {
+            effects.push(Effect::CancelPreview);
+        }
         self.stack[0].query.clear();
         self.stack[0].selected = 0;
         self.rerank(now);
@@ -649,8 +664,13 @@ impl Session {
         });
     }
 
-    /// Reruns the top frame's source, ignoring a fresh cache (`cmd+r`).
+    /// Reruns the top frame's source, ignoring a fresh cache, or the selected
+    /// item's failed preview when the source did not fail (`cmd+r`).
     pub fn retry(&mut self) -> Vec<Effect> {
+        if !matches!(self.top().state, SourceState::Failed { .. }) && self.forget_failed_preview() {
+            self.notice = None;
+            return self.sync_preview();
+        }
         if !matches!(self.top().kind, FrameKind::Source { .. }) {
             return Vec::new();
         }
@@ -838,6 +858,14 @@ impl Session {
                     finish_source(target, result);
                     self.rerank_id(frame, now);
                 }
+                Vec::new()
+            }
+            Event::PreviewDone {
+                frame,
+                item,
+                result,
+            } => {
+                self.preview_done(frame, item, result);
                 Vec::new()
             }
             Event::ActionDone {
@@ -1125,7 +1153,7 @@ fn render(template: &Template, context: &Value, field: &str) -> Result<String, F
         .map_err(|err| Failure::new(format!("{field}: {err}")))
 }
 
-fn render_all(
+pub(super) fn render_all(
     templates: &[Template],
     context: &Value,
     field: &str,

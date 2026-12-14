@@ -47,6 +47,14 @@ function main(argv) {
           subtitle: url,
           icon: { symbol: "tabs" },
           data: { browser: browser, window: window, tab: String(tab), url: url },
+          preview: {
+            url: url,
+            meta: [
+              { label: "Browser", value: browser },
+              { label: "Window", value: `Window ${w + 1} of ${windows.length}` },
+              { label: "Tab", value: `${t + 1} of ${tabIds[w].length}` },
+            ],
+          },
         }));
       });
     });

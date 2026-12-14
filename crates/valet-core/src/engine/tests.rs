@@ -1244,3 +1244,368 @@ fn kind_order_keeps_sections() {
     assert_eq!(labels(&session), ["Commands", "Applications"]);
     assert_eq!(titles(&session.view(NOW)), ["Clipboard history", "Clock"]);
 }
+
+// ----- details pane (`preview-pane` spec) -----------------------------------
+
+/// `CONFIG` with a preview program on `repos`, and `settings` prepended.
+fn preview_config(settings: &str) -> String {
+    let config = CONFIG.replace(
+        r#"source = { exec = ["plarea-repos"], cache = "1h" }"#,
+        r#"source = { exec = ["plarea-repos"], cache = "1h" }
+preview = { exec = ["/usr/local/bin/readme-preview", "{{data.url}}"], timeout = "3s" }"#,
+    );
+    format!("{settings}\n{config}")
+}
+
+/// Opens `repos` (with a preview program) and loads `items`.
+fn previewing(settings: &str, items: Vec<Item>) -> Session {
+    let mut session = Session::new(
+        load(&preview_config(settings)),
+        env(),
+        Frecency::new(),
+        None,
+        NOW,
+    );
+    let effects = session.open_command("repos", "", NOW);
+    let run = source_run(&effects).clone();
+    session.handle(
+        Event::Items {
+            frame: run.frame,
+            generation: run.generation,
+            items,
+        },
+        NOW,
+    );
+    session.handle(
+        Event::SourceDone {
+            frame: run.frame,
+            generation: run.generation,
+            result: Ok(NOW),
+        },
+        NOW,
+    );
+    session
+}
+
+fn preview_run(effects: &[Effect]) -> &PreviewRun {
+    effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::RunPreview(run) => Some(run),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no RunPreview in {effects:#?}"))
+}
+
+const NO_EFFECTS: [Effect; 0] = [];
+
+fn with_preview(mut item: Item, preview: serde_json::Value) -> Item {
+    item.preview = match preview {
+        serde_json::Value::Object(object) => Some(object),
+        _ => None,
+    };
+    item
+}
+
+fn done(session: &mut Session, run: &PreviewRun, result: Result<serde_json::Value, Failure>) {
+    session.handle(
+        Event::PreviewDone {
+            frame: run.frame,
+            item: run.item.id.as_str().to_owned(),
+            result: result.map(|value| value.as_object().cloned().unwrap()),
+        },
+        NOW,
+    );
+}
+
+#[test]
+fn list_without_previews_has_no_pane() {
+    let (mut session, _) = opened_repos();
+    assert_eq!(session.sync_preview(), NO_EFFECTS);
+    let view = session.view(NOW);
+    assert_eq!(view.preview, None);
+    assert!(!view.can_preview);
+}
+
+#[test]
+fn inline_preview_with_details() {
+    let mut session = session();
+    let effects = session.open_command("repos", "", NOW);
+    let run = source_run(&effects).clone();
+    let mut items = repos();
+    items[0] = with_preview(
+        items[0].clone(),
+        json!({"markdown": "# valet", "meta": [{"label": "Branch", "value": "main"}]}),
+    );
+    session.handle(
+        Event::Items {
+            frame: run.frame,
+            generation: run.generation,
+            items,
+        },
+        NOW,
+    );
+    assert_eq!(session.sync_preview(), NO_EFFECTS);
+    let view = session.view(NOW);
+    assert!(view.can_preview);
+    let Some(PreviewPane::Ready { body, meta, header }) = view.preview else {
+        panic!("{:#?}", view.preview);
+    };
+    assert_eq!(header, None);
+    assert_eq!(
+        body,
+        Some(PreviewBody::Markdown {
+            html: "<h1>valet</h1>\n".to_owned()
+        })
+    );
+    assert_eq!(meta.len(), 1);
+    assert_eq!(
+        (meta[0].label.as_str(), meta[0].value.as_str()),
+        ("Branch", "main")
+    );
+    // Another item of the same list has no preview and no program.
+    session.move_selection(1);
+    assert_eq!(
+        session.view(NOW).preview,
+        Some(PreviewPane::Empty {
+            message: None,
+            meta: Vec::new()
+        })
+    );
+}
+
+#[test]
+fn program_fills_the_pane() {
+    let mut session = previewing("", repos());
+    let effects = session.sync_preview();
+    let run = preview_run(&effects).clone();
+    assert_eq!(run.delay, PREVIEW_DELAY);
+    assert_eq!(run.item.title, "valet");
+    assert_eq!(
+        run.invocation.argv,
+        [
+            "/usr/local/bin/readme-preview",
+            "https://github.com/plarea/valet"
+        ]
+    );
+    assert_eq!(run.invocation.timeout, Duration::from_secs(3));
+    assert_eq!(run.invocation.context.command, "repos");
+    assert_eq!(
+        session.view(NOW).preview,
+        Some(PreviewPane::Loading {
+            program: "readme-preview".to_owned()
+        })
+    );
+    // Nothing more to start while it runs.
+    assert_eq!(session.sync_preview(), NO_EFFECTS);
+    done(
+        &mut session,
+        &run,
+        Ok(json!({"url": "https://github.com/plarea/valet", "message": "unused"})),
+    );
+    let Some(PreviewPane::Ready { header, body, .. }) = session.view(NOW).preview else {
+        panic!("not ready");
+    };
+    assert_eq!(body, None);
+    assert_eq!(header.unwrap().title, "valet");
+    assert_eq!(session.sync_preview(), NO_EFFECTS);
+}
+
+#[test]
+fn inline_preview_wins_over_the_program() {
+    let mut items = repos();
+    items[0] = with_preview(items[0].clone(), json!({"text": "inline"}));
+    let mut session = previewing("", items);
+    assert_eq!(session.sync_preview(), NO_EFFECTS);
+    assert_eq!(
+        session.view(NOW).preview,
+        Some(PreviewPane::Ready {
+            header: None,
+            body: Some(PreviewBody::Text {
+                text: "inline".to_owned()
+            }),
+            meta: Vec::new(),
+        })
+    );
+}
+
+#[test]
+fn moving_on_cancels_and_returning_uses_the_cache() {
+    let mut session = previewing("", repos());
+    let first = preview_run(&session.sync_preview()).clone();
+    done(&mut session, &first, Ok(json!({"text": "valet readme"})));
+    // Scroll past two items: each new run replaces the previous one.
+    session.move_selection(1);
+    let second = preview_run(&session.sync_preview()).clone();
+    assert_eq!(second.item.title, "valet-cookbook");
+    session.move_selection(1);
+    let third = preview_run(&session.sync_preview()).clone();
+    assert_eq!(third.item.title, "eval-harness");
+    // The cancelled item is not cached; the finished one is.
+    let frame = session.top();
+    assert!(!frame.previews.contains_key(second.item.id.as_str()));
+    assert!(frame.previews.contains_key(first.item.id.as_str()));
+    // Back to the first item: shown from the cache, the running one stops.
+    session.select(0);
+    assert_eq!(session.sync_preview(), [Effect::CancelPreview]);
+    assert_eq!(
+        session.view(NOW).preview,
+        Some(PreviewPane::Ready {
+            header: None,
+            body: Some(PreviewBody::Text {
+                text: "valet readme".to_owned()
+            }),
+            meta: Vec::new(),
+        })
+    );
+}
+
+#[test]
+fn failed_preview_and_retry() {
+    let mut session = previewing("", repos());
+    let run = preview_run(&session.sync_preview()).clone();
+    done(
+        &mut session,
+        &run,
+        Err(Failure {
+            summary: "readme-preview exited with status 1".to_owned(),
+            stderr: "gh: Not Found (HTTP 404)\n".to_owned(),
+        }),
+    );
+    assert_eq!(
+        session.view(NOW).preview,
+        Some(PreviewPane::Failed {
+            title: "Preview failed".to_owned(),
+            message: "readme-preview exited with status 1.".to_owned(),
+            detail: Some("gh: Not Found (HTTP 404)".to_owned()),
+            log: "gh: Not Found (HTTP 404)\n".to_owned(),
+        })
+    );
+    assert_eq!(
+        session.preview_log().as_deref(),
+        Some("gh: Not Found (HTTP 404)\n")
+    );
+    // Not retried on its own.
+    assert_eq!(session.sync_preview(), NO_EFFECTS);
+    let again = session.retry();
+    assert_eq!(preview_run(&again).item.title, "valet");
+}
+
+#[test]
+fn bad_output_is_a_failure() {
+    let mut session = previewing("", repos());
+    let run = preview_run(&session.sync_preview()).clone();
+    session.handle(
+        Event::PreviewDone {
+            frame: run.frame,
+            item: run.item.id.as_str().to_owned(),
+            result: Err(Failure::new(
+                "readme-preview did not print a preview object",
+            )),
+        },
+        NOW,
+    );
+    assert!(matches!(
+        session.view(NOW).preview,
+        Some(PreviewPane::Failed { .. })
+    ));
+}
+
+#[test]
+fn toggle_hides_the_pane_and_stops_the_run() {
+    let mut session = previewing("", repos());
+    preview_run(&session.sync_preview());
+    assert_eq!(session.toggle_preview(), [Effect::CancelPreview]);
+    let view = session.view(NOW);
+    assert_eq!(view.preview, None);
+    assert!(view.can_preview);
+    assert_eq!(session.sync_preview(), NO_EFFECTS);
+    let shown = session.toggle_preview();
+    assert_eq!(preview_run(&shown).item.title, "valet");
+}
+
+#[test]
+fn preview_setting_off() {
+    let mut session = previewing("[settings]\npreview = false", repos());
+    assert_eq!(session.sync_preview(), NO_EFFECTS);
+    let view = session.view(NOW);
+    assert_eq!(view.preview, None);
+    assert!(view.can_preview);
+}
+
+#[test]
+fn root_search_never_previews() {
+    let mut session = Session::new(load(&preview_config("")), env(), Frecency::new(), None, NOW);
+    assert_eq!(session.sync_preview(), NO_EFFECTS);
+    let view = session.view(NOW);
+    assert_eq!(view.preview, None);
+    assert!(!view.can_preview);
+}
+
+#[test]
+fn pushed_frames_use_their_commands_program() {
+    let mut session = previewing("", repos());
+    let run = preview_run(&session.sync_preview()).clone();
+    done(&mut session, &run, Ok(json!({"text": "x"})));
+    // cmd+p pushes the pull requests list.
+    let effects = session.key(&chord("cmd+p"), NOW).unwrap();
+    let source = source_run(&effects).clone();
+    let mut pr = Item::new(
+        ItemId::new("https://github.com/plarea/valet/pull/48").unwrap(),
+        "#48",
+    );
+    pr.data = Some(json!({"url": "https://github.com/plarea/valet/pull/48"}));
+    session.handle(
+        Event::Items {
+            frame: source.frame,
+            generation: source.generation,
+            items: vec![pr],
+        },
+        NOW,
+    );
+    let effects = session.sync_preview();
+    let pushed = preview_run(&effects);
+    assert_eq!(pushed.frame, source.frame);
+    assert_eq!(
+        pushed.invocation.argv[1],
+        "https://github.com/plarea/valet/pull/48"
+    );
+}
+
+#[test]
+fn closing_stops_the_preview_run() {
+    let mut session = previewing("", repos());
+    preview_run(&session.sync_preview());
+    assert!(session.reset(NOW).contains(&Effect::CancelPreview));
+    assert_eq!(session.sync_preview(), NO_EFFECTS);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn preview_program_runs_through_the_driver() {
+    let mut h = harness(
+        r#"
+[[command]]
+id = "s"
+name = "S"
+source = { exec = ["sh", "-c", "echo '{\"id\":\"a\",\"title\":\"Alpha\"}'"] }
+preview = { exec = ["sh", "-c", "cat > /dev/null; echo '{\"text\": \"about {{title}}\"}'"] }
+actions = [{ run = "builtin:open" }]
+"#,
+        None,
+    );
+    h.open("s").await;
+    let effects = h.session.sync_preview();
+    h.driver.execute(effects);
+    let event = h.events.recv().await.unwrap();
+    h.session.handle(event, NOW);
+    assert_eq!(
+        h.session.view(NOW).preview,
+        Some(PreviewPane::Ready {
+            header: None,
+            body: Some(PreviewBody::Text {
+                text: "about Alpha".to_owned()
+            }),
+            meta: Vec::new(),
+        })
+    );
+}

@@ -746,3 +746,67 @@ action = { push = "builtin:apps" }
         ]
     );
 }
+
+#[test]
+fn preview_setting_and_programs() {
+    assert!(load_ok(&[("valet.toml", "")]).preview);
+    assert!(!load_ok(&[("valet.toml", "[settings]\npreview = false\n")]).preview);
+    let config = load_ok(&[(
+        "valet.toml",
+        r#"
+[[command]]
+id = "repos"
+name = "Repos"
+source = { exec = ["repos"] }
+preview = { exec = ["repo-readme", "{{data.url}}"], timeout = "5s" }
+actions = [{ run = "builtin:open" }]
+"#,
+    )]);
+    let preview = config.commands[0].preview.as_ref().unwrap();
+    assert_eq!(preview.argv[0].as_str(), "repo-readme");
+    assert_eq!(preview.timeout, Some(Duration::from_secs(5)));
+    assert!(
+        config
+            .programs()
+            .contains(&("repo-readme".to_owned(), "command repos".to_owned()))
+    );
+}
+
+#[test]
+fn preview_needs_a_source_and_a_program() {
+    let problem = one_problem(&[(
+        "valet.toml",
+        r#"
+[[command]]
+id = "clear"
+name = "Clear"
+action = { run = "builtin:clipboard.clear" }
+preview = { exec = ["x"] }
+"#,
+    )]);
+    assert!(problem.message.contains("no `source`"), "{problem:?}");
+    let problem = one_problem(&[(
+        "valet.toml",
+        r#"
+[[command]]
+id = "repos"
+name = "Repos"
+source = { exec = ["repos"] }
+preview = { exec = [] }
+actions = [{ run = "builtin:open" }]
+"#,
+    )]);
+    assert!(problem.message.contains("`exec`"), "{problem:?}");
+    let problem = one_problem(&[(
+        "valet.toml",
+        r#"
+[[command]]
+id = "repos"
+name = "Repos"
+source = { exec = ["repos"] }
+preview = { run = "x" }
+actions = [{ run = "builtin:open" }]
+"#,
+    )]);
+    assert_eq!(problem.line, Some(6), "{problem:?}");
+}

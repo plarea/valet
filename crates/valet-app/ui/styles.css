@@ -17,6 +17,8 @@
   --pill: rgba(255, 255, 255, 0.22);
   --btn: rgba(255, 255, 255, 0.06);
   --code: rgba(0, 0, 0, 0.28);
+  --well: rgba(0, 0, 0, 0.22);
+  --skeleton: rgba(255, 255, 255, 0.08);
   --warn: #ff9f0a;
   --warn-bg: rgba(255, 159, 10, 0.12);
   --warn-border: rgba(255, 159, 10, 0.35);
@@ -41,6 +43,8 @@
     --pill: rgba(0, 0, 0, 0.18);
     --btn: #fff;
     --code: rgba(0, 0, 0, 0.05);
+    --well: rgba(0, 0, 0, 0.04);
+    --skeleton: rgba(0, 0, 0, 0.07);
     --warn: #b35c00;
     --warn-bg: #fff4e5;
     --warn-border: #f2c58a;
@@ -232,8 +236,15 @@ button kbd {
 
 /* ----- body ---------------------------------------------------------------- */
 
+.main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
 .body {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   overflow-y: auto;
   padding: 8px;
@@ -391,6 +402,11 @@ button kbd {
   text-overflow: ellipsis;
 }
 
+/* Title and subtitle sit side by side, or stacked in the split layout. */
+.text {
+  display: contents;
+}
+
 .selected .subtitle {
   color: var(--sel-sub);
 }
@@ -429,6 +445,360 @@ button kbd {
   text-align: center;
   color: var(--sub);
   font-size: 13px;
+}
+
+/* ----- details pane (preview-pane spec) ---------------------------------- */
+
+.split .body {
+  flex: none;
+  width: 380px;
+  border-right: 1px solid var(--divider);
+}
+
+.split .row {
+  gap: 10px;
+}
+
+.split .icon,
+.split .app-icon {
+  width: 26px;
+  height: 26px;
+}
+
+.split .text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+
+.split .title {
+  font-size: 13.5px;
+  line-height: 17px;
+  max-width: none;
+}
+
+.split .subtitle {
+  font-size: 11.5px;
+  line-height: 14px;
+  flex: none;
+}
+
+.split .subtitle:empty {
+  display: none;
+}
+
+.pane {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pane::-webkit-scrollbar {
+  width: 0;
+}
+
+.pane .banner {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.preview-fill {
+  flex: 1;
+}
+
+.preview-image {
+  flex: 1;
+  min-height: 160px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  border-radius: 8px;
+  background: var(--well);
+}
+
+.preview-image img {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+}
+
+.preview-missing {
+  font-size: 12px;
+  color: var(--sub);
+}
+
+.markdown {
+  flex: 1;
+  font-size: 13px;
+  line-height: 19.5px;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.markdown > :first-child {
+  margin-top: 0;
+}
+
+.markdown h1,
+.markdown h2 {
+  margin: 0 0 10px;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 24px;
+}
+
+.markdown h3,
+.markdown h4,
+.markdown h5,
+.markdown h6 {
+  margin: 14px 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.markdown p,
+.markdown ul,
+.markdown ol,
+.markdown blockquote,
+.markdown table {
+  margin: 0 0 10px;
+}
+
+.markdown ul,
+.markdown ol {
+  padding-left: 20px;
+}
+
+.markdown blockquote {
+  padding-left: 12px;
+  border-left: 2px solid var(--divider);
+  color: var(--sub);
+}
+
+.markdown code,
+.markdown pre,
+.preview-text {
+  font:
+    12px ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+}
+
+.markdown code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--code);
+}
+
+.markdown pre,
+.preview-text {
+  margin: 0 0 10px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--code);
+  line-height: 18px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.markdown pre code {
+  padding: 0;
+  background: none;
+}
+
+.preview-text {
+  flex: 1;
+  margin: 0;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.markdown table {
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.markdown th,
+.markdown td {
+  padding: 4px 8px;
+  border: 1px solid var(--divider);
+  text-align: left;
+}
+
+.markdown hr {
+  border: 0;
+  border-top: 1px solid var(--divider);
+}
+
+.preview-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.preview-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: var(--icon-bg);
+  color: var(--sub);
+  flex: none;
+}
+
+.preview-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.preview-title {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 21px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.preview-url {
+  font:
+    11.5px ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  color: var(--sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.preview-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--sub);
+}
+
+.preview-loading svg {
+  stroke-width: 2.6;
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.skeleton .bar {
+  height: 10px;
+  width: 100%;
+  border-radius: 5px;
+  background: var(--skeleton);
+}
+
+.skeleton .heading {
+  height: 18px;
+  width: 38%;
+}
+
+.skeleton .short {
+  width: 94%;
+}
+
+.skeleton .shorter {
+  width: 68%;
+}
+
+.skeleton .subheading {
+  height: 14px;
+  width: 24%;
+  margin-top: 6px;
+}
+
+.skeleton .block {
+  height: 72px;
+  border-radius: 8px;
+}
+
+.preview-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--sub);
+  text-align: center;
+}
+
+.preview-empty svg {
+  stroke-width: 1.6;
+}
+
+.preview-empty-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.meta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--divider);
+  flex: none;
+}
+
+.meta-row {
+  display: flex;
+  gap: 12px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.meta dt {
+  width: 90px;
+  flex: none;
+  color: var(--sub);
+}
+
+.meta dd {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 /* ----- footer -------------------------------------------------------------- */

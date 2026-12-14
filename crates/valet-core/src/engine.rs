@@ -6,6 +6,7 @@
 //! [`Session::view`].
 
 mod driver;
+mod preview;
 mod root;
 mod session;
 mod view;
@@ -21,7 +22,8 @@ use serde_json::{Map, Value};
 pub use driver::{Driver, run_until_settled, unix_now};
 pub use session::Session;
 pub use view::{
-    Banner, Notice, NoticeKind, PaletteAction, PaletteView, Row, Section, StatusPart, View, ago,
+    Banner, Notice, NoticeKind, PaletteAction, PaletteView, PreviewBody, PreviewHeader,
+    PreviewPane, Row, Section, StatusPart, View, ago,
 };
 
 use crate::cache::Cached;
@@ -34,6 +36,10 @@ pub type FrameId = u64;
 
 /// Debounce for sources that rerun on every query change.
 pub const QUERY_DEBOUNCE: Duration = Duration::from_millis(150);
+
+/// How long the selection must rest on an item before its preview program
+/// runs (`preview-pane` spec).
+pub const PREVIEW_DELAY: Duration = Duration::from_millis(100);
 
 /// Rows included in a [`View`].
 pub const VIEW_ROWS: usize = 100;
@@ -137,6 +143,23 @@ pub enum Effect {
     /// Send ⌘V to the app that was active before the launcher; follows
     /// [`Effect::Close`] (`builtin:paste`).
     Paste,
+    /// Run a preview program (after `delay`), replacing any earlier run.
+    RunPreview(PreviewRun),
+    /// Stop the preview run.
+    CancelPreview,
+}
+
+/// A preview program run.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PreviewRun {
+    /// The frame whose item it previews.
+    pub frame: FrameId,
+    /// The item, written to stdin as `[item]`.
+    pub item: Item,
+    /// What to run.
+    pub invocation: Invocation,
+    /// Wait this long first (debounce).
+    pub delay: Duration,
 }
 
 /// A source run.
@@ -308,6 +331,15 @@ pub enum Event {
         generation: u64,
         /// When it finished (Unix seconds), or why it failed.
         result: Result<u64, Failure>,
+    },
+    /// A preview program ended.
+    PreviewDone {
+        /// The frame whose item it previewed.
+        frame: FrameId,
+        /// The item's id.
+        item: String,
+        /// The preview object, or why there is none.
+        result: Result<Map<String, Value>, Failure>,
     },
     /// An action ended.
     ActionDone {

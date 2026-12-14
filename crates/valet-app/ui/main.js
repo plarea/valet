@@ -12,13 +12,20 @@ import { chord, symbols } from "./keys.js";
  * @typedef {{index: number, name: string, keys: string[], push: boolean, positions: number[]}} PaletteAction
  * @typedef {{query: string, selected: number, actions: PaletteAction[]}} PaletteView
  * @typedef {{title: string, message: string, detail: string | null, log: string}} Banner
+ * @typedef {{label: string, value: string}} Meta
+ * @typedef {{kind: "markdown", html: string} | {kind: "text", text: string} | {kind: "image", url: string}} PreviewBody
+ * @typedef {{title: string, url: string, icon: Record<string, string> | null}} PreviewHeader
+ * @typedef {{kind: "ready", header: PreviewHeader | null, body: PreviewBody | null, meta: Meta[]}
+ *   | {kind: "loading", program: string}
+ *   | {kind: "empty", message: string | null, meta: Meta[]}
+ *   | ({kind: "failed"} & Banner)} PreviewPane
  * @typedef {{kind: "info" | "error", message: string}} Notice
  * @typedef {{
  *   crumbs: string[], query: string, placeholder: string, escape: string,
  *   sections: Section[], selected: number | null, matched: number, total: number,
  *   state: {kind: string}, busy: boolean, status: StatusPart[], primary: string | null,
  *   actions: PaletteAction[], palette: PaletteView | null, banner: Banner | null,
- *   notice: Notice | null
+ *   notice: Notice | null, preview: PreviewPane | null, can_preview: boolean
  * }} View
  */
 
@@ -34,6 +41,7 @@ const TEMPLATE = `
     <kbd class="escape">esc</kbd>
   </div>
   <div class="divider"><div class="activity"></div></div>
+  <div class="main">
   <div class="body">
     <div class="banner" hidden>
       <span class="banner-icon"></span>
@@ -50,12 +58,15 @@ const TEMPLATE = `
     <div class="sections"></div>
     <div class="empty" hidden>No results</div>
   </div>
+  <section class="pane" aria-label="Preview" hidden></section>
+  </div>
   <div class="notice" hidden></div>
   <footer>
     <div class="status"></div>
     <div class="footer-buttons">
       <button type="button" class="primary"></button>
       <span class="footer-divider"></span>
+      <button type="button" class="toggle-preview" hidden>Preview <kbd>⌘</kbd><kbd>Y</kbd></button>
       <button type="button" class="actions">Actions <kbd>⌘</kbd><kbd>K</kbd></button>
     </div>
   </footer>
@@ -77,7 +88,10 @@ const ui = {
   query: /** @type {HTMLInputElement} */ ($(".query")),
   escape: $(".escape"),
   activity: $(".activity"),
+  panel: $(".panel"),
   body: $(".body"),
+  pane: $(".pane"),
+  togglePreview: $(".toggle-preview"),
   banner: $(".banner"),
   bannerTitle: $(".banner-title"),
   bannerMessage: $(".banner-message"),
@@ -226,8 +240,9 @@ function renderRow(row, index, selected) {
   node.dataset.index = String(index);
   const icon = el("span", "icon");
   icon.append(rowIcon(row));
-  node.append(icon, highlighted(row.title, row.positions));
-  node.append(el("span", "subtitle", row.subtitle ?? ""));
+  const text = el("span", "text");
+  text.append(highlighted(row.title, row.positions), el("span", "subtitle", row.subtitle ?? ""));
+  node.append(icon, text);
   if (row.keyword) node.append(el("span", "pill", row.keyword));
   if (row.keys.length) node.append(keyCaps(row.keys));
   return node;
@@ -243,6 +258,8 @@ function renderFooter(v) {
   });
   ui.primary.hidden = !v.primary;
   ui.primary.replaceChildren(document.createTextNode(v.primary ?? ""), el("kbd", "", "↵"));
+  ui.togglePreview.hidden = !v.can_preview;
+  ui.togglePreview.classList.toggle("on", Boolean(v.preview));
   ui.actions.classList.toggle("on", Boolean(v.palette));
   ui.actions.disabled = v.actions.length === 0;
   ui.notice.hidden = !v.notice;
@@ -250,6 +267,125 @@ function renderFooter(v) {
     ui.notice.textContent = v.notice.message;
     ui.notice.className = `notice ${v.notice.kind}`;
   }
+}
+
+/**
+ * Details rows under a divider.
+ * @param {Meta[]} meta
+ */
+function renderMeta(meta) {
+  const list = el("dl", "meta");
+  for (const { label, value } of meta) {
+    const row = el("div", "meta-row");
+    row.append(el("dt", "", label), el("dd", "", value));
+    list.append(row);
+  }
+  return list;
+}
+
+/** @param {PreviewBody} body */
+function renderBody(body) {
+  switch (body.kind) {
+    case "image": {
+      const well = el("div", "preview-image");
+      const img = document.createElement("img");
+      img.alt = "Preview";
+      img.decoding = "async";
+      img.src = body.url;
+      img.addEventListener("error", () => well.replaceChildren(el("div", "preview-missing", "Image not found")), {
+        once: true,
+      });
+      well.append(img);
+      return well;
+    }
+    case "markdown": {
+      // The engine renders Markdown with raw HTML escaped, links reduced to
+      // text and images to their alt text (ADR-0014).
+      const article = el("article", "markdown");
+      article.innerHTML = body.html;
+      return article;
+    }
+    default:
+      return el("pre", "preview-text", body.text);
+  }
+}
+
+/** @param {PreviewHeader} header */
+function renderHeader(header) {
+  const node = el("div", "preview-header");
+  const icon = el("span", "preview-icon");
+  icon.append(header.icon ? rowIcon({ icon: header.icon }) : svgIcon("globe", 18));
+  const text = el("div", "preview-heading");
+  text.append(el("div", "preview-title", header.title), el("div", "preview-url", header.url));
+  node.append(icon, text);
+  return node;
+}
+
+/** @param {PreviewPane} pane */
+function paneContent(pane) {
+  /** @type {Node[]} */
+  const nodes = [];
+  switch (pane.kind) {
+    case "ready":
+      if (pane.header) nodes.push(renderHeader(pane.header));
+      if (pane.body) nodes.push(renderBody(pane.body));
+      else nodes.push(el("div", "preview-fill"));
+      break;
+    case "loading": {
+      const line = el("div", "preview-loading");
+      line.append(svgIcon("spinner", 12), el("span", "", `Loading preview · ${pane.program}`));
+      const bars = el("div", "skeleton");
+      bars.setAttribute("aria-hidden", "true");
+      for (const name of ["heading", "line", "line short", "line shorter", "subheading", "block"]) {
+        bars.append(el("div", `bar ${name}`));
+      }
+      nodes.push(line, bars);
+      break;
+    }
+    case "failed": {
+      const card = el("div", "banner");
+      const icon = el("span", "banner-icon");
+      icon.append(svgIcon("warning", 18));
+      const text = el("div", "banner-text");
+      text.append(el("div", "banner-title", pane.title), el("div", "banner-message", pane.message));
+      if (pane.detail) text.append(el("code", "banner-detail", pane.detail));
+      const buttons = el("div", "banner-buttons");
+      const retry = el("button", "retry");
+      retry.type = "button";
+      retry.append("Retry ", el("kbd", "", "⌘R"));
+      retry.addEventListener("click", () => send({ type: "retry" }));
+      const log = el("button", "open-log", "Open log");
+      log.type = "button";
+      log.addEventListener("click", () => send({ type: "open_log" }));
+      buttons.append(retry, log);
+      text.append(buttons);
+      card.append(icon, text);
+      nodes.push(card, el("div", "preview-fill"));
+      break;
+    }
+    default: {
+      const empty = el("div", "preview-empty");
+      empty.append(svgIcon("eye-off", 28), el("div", "preview-empty-title", "No preview"));
+      if (pane.message) empty.append(el("div", "", pane.message));
+      nodes.push(empty);
+    }
+  }
+  if ((pane.kind === "ready" || pane.kind === "empty") && pane.meta.length) nodes.push(renderMeta(pane.meta));
+  return nodes;
+}
+
+/** Last rendered pane, so an unchanged preview is not rebuilt (images would flicker). */
+let shownPane = "";
+
+/** @param {View} v */
+function renderPane(v) {
+  ui.panel.classList.toggle("split", Boolean(v.preview));
+  ui.pane.hidden = !v.preview;
+  const key = JSON.stringify(v.preview);
+  if (key === shownPane) return;
+  shownPane = key;
+  ui.pane.replaceChildren(...(v.preview ? paneContent(v.preview) : []));
+  ui.pane.scrollTop = 0;
 }
 
 /** @param {View} v */
@@ -286,6 +422,7 @@ function render(v) {
   renderSearch(v);
   renderBanner(v);
   renderSections(v);
+  renderPane(v);
   renderFooter(v);
   renderPalette(v);
 }
@@ -336,6 +473,9 @@ window.addEventListener(
       case "cmd+r":
         input = { type: "retry" };
         break;
+      case "cmd+y":
+        if (view?.can_preview) input = { type: "toggle_preview" };
+        break;
       default:
         // Chords with ⌘, ⌃ or ⌥ run their action; unbound ones keep their
         // text-editing meaning (⌘A, ⌘V, …).
@@ -365,6 +505,7 @@ ui.paletteRows.addEventListener("click", (event) => {
 
 ui.primary.addEventListener("click", () => send({ type: "enter" }));
 ui.actions.addEventListener("click", () => send({ type: "palette" }));
+ui.togglePreview.addEventListener("click", () => send({ type: "toggle_preview" }));
 $(".retry").addEventListener("click", () => send({ type: "retry" }));
 $(".open-log").addEventListener("click", () => send({ type: "open_log" }));
 

@@ -92,7 +92,8 @@ pub struct Item {
     /// Shown next to the title.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon: Option<Icon>,
-    /// Reserved for the preview pane; carried but not interpreted.
+    /// What the details pane shows; kept as given and read by
+    /// [`crate::preview::Preview::parse`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub preview: Option<Map<String, Value>>,
     /// Arbitrary JSON passed to actions unchanged.

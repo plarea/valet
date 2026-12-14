@@ -166,7 +166,9 @@ fn resolve_env(base: &(Env, Origin), config: &Config) -> Env {
 }
 
 /// Runs `effects`, handles the ones meant for the app and emits the view.
-pub fn apply(app: &AppHandle, engine: &mut Engine, effects: Vec<Effect>) {
+pub fn apply(app: &AppHandle, engine: &mut Engine, mut effects: Vec<Effect>) {
+    // Every change may move the selection: start or stop its preview.
+    effects.extend(engine.session.sync_preview());
     let mut close = false;
     let mut paste = false;
     for effect in engine.driver.execute(effects) {
@@ -221,9 +223,11 @@ pub async fn start_session(app: AppHandle) {
     apply(&app, &mut engine, effects);
 }
 
-/// Sends the current view to the frontend.
+/// Sends the current view to the frontend, first widening or narrowing the
+/// window for the details pane.
 pub fn emit(app: &AppHandle, engine: &Engine) {
     let view = engine.session.view(unix_now());
+    panel::fit(app, view.preview.is_some());
     if let Err(err) = app.emit_to(panel::LABEL, "view", &view) {
         eprintln!("valet: cannot send the view: {err}");
     }

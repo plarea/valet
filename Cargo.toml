@@ -32,6 +32,10 @@ clap = { version = "4.6", features = ["derive"] }
 rusqlite = { version = "0.44", default-features = false, features = [
   "bundled",
 ] }
+# Markdown previews rendered to HTML in Rust, raw HTML escaped (ADR-0014); pure Rust, MIT.
+pulldown-cmark = { version = "0.13", default-features = false, features = [
+  "html",
+] }
 # Temporary directories for tests that write plugin scripts.
 tempfile = "3"
 

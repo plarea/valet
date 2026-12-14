@@ -161,6 +161,8 @@ pub struct Config {
     pub escape: EscapeMode,
     /// How root search orders its rows (`[settings] root_order`).
     pub root_order: RootOrder,
+    /// Whether the details pane starts shown (`[settings] preview`).
+    pub preview: bool,
     /// `[env]`, values unexpanded, arrays joined with `:`.
     pub env: BTreeMap<String, String>,
     /// Commands, in file order.
@@ -270,6 +272,7 @@ impl Config {
             launch_at_login: true,
             escape: EscapeMode::Back,
             root_order: RootOrder::Use,
+            preview: true,
             clipboard_history: DEFAULT_CLIPBOARD_HISTORY,
             env: BTreeMap::new(),
             commands: Vec::new(),
@@ -308,6 +311,9 @@ impl Config {
                     add(argv, format!("command {}", command.id));
                 }
             }
+            if let Some(preview) = &command.preview {
+                add(&preview.argv, format!("command {}", command.id));
+            }
         }
         found
     }
@@ -339,6 +345,17 @@ pub struct Command {
     pub source: Option<Source>,
     /// What can be done with them; at least one, and one bound to `enter`.
     pub actions: Vec<Action>,
+    /// The program that previews a selected item (`preview = { exec }`).
+    pub preview: Option<PreviewProgram>,
+}
+
+/// A command's preview program (`preview-pane` spec).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PreviewProgram {
+    /// Program and arguments, rendered against the selected item.
+    pub argv: Vec<Template>,
+    /// Run timeout; [`crate::protocol::PREVIEW_TIMEOUT`] when `None`.
+    pub timeout: Option<Duration>,
 }
 
 impl Command {

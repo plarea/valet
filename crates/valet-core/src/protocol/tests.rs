@@ -489,3 +489,22 @@ async fn raw_output() {
     assert_eq!(String::from_utf8(out).unwrap(), "[\n  {\"a\": 1}\n]\n");
     assert_eq!(stderr, "warn\n");
 }
+
+#[tokio::test]
+async fn preview_reads_the_item_and_prints_an_object() {
+    let sandbox = Sandbox::new();
+    let invocation = sandbox.sh(r##"cat > "$HOME/stdin"; echo '{"markdown": "# a"}'"##);
+    let (out, _) = run_preview(&invocation, &item("a")).await.unwrap();
+    let preview: Value = serde_json::from_slice(&out).unwrap();
+    assert_eq!(preview, json!({"markdown": "# a"}));
+    let stdin: Value = serde_json::from_str(&sandbox.read("stdin")).unwrap();
+    assert_eq!(stdin, json!([{"id": "a", "title": "A"}]));
+}
+
+#[tokio::test]
+async fn failed_preview() {
+    let sandbox = Sandbox::new();
+    let invocation = sandbox.sh("echo 'gh: Not Found (HTTP 404)' >&2; exit 1");
+    let error = run_preview(&invocation, &item("a")).await.unwrap_err();
+    assert_eq!(error.stderr(), Some("gh: Not Found (HTTP 404)\n"));
+}

@@ -7,14 +7,14 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use tokio::task::JoinHandle;
 
 use super::{
-    ActionOutcome, ActionRun, ActionRunKind, Effect, Event, Failure, FrameId, Session,
+    ActionOutcome, ActionRun, ActionRunKind, Effect, Event, Failure, FrameId, PreviewRun, Session,
     SharedBuiltins, SourceRun, SourceRunKind,
 };
 use crate::cache::Cache;
 use crate::item::Item;
 use crate::jsonl::Outcome;
 use crate::mapping::{map_items, parse_values};
-use crate::protocol::{run_action, run_source, run_source_raw};
+use crate::protocol::{run_action, run_preview, run_source, run_source_raw};
 
 /// Streamed items are sent in batches at most this often.
 const BATCH_INTERVAL: Duration = Duration::from_millis(30);
@@ -33,6 +33,7 @@ pub struct Driver {
     cache: Option<Cache>,
     events: UnboundedSender<Event>,
     sources: HashMap<FrameId, JoinHandle<()>>,
+    preview: Option<JoinHandle<()>>,
     clock: fn() -> u64,
 }
 
@@ -58,6 +59,7 @@ impl Driver {
             cache,
             events,
             sources: HashMap::new(),
+            preview: None,
             clock: unix_now,
         }
     }
@@ -83,6 +85,12 @@ impl Driver {
                     }
                 }
                 Effect::RunAction(run) => self.run_action(run),
+                Effect::RunPreview(run) => self.run_preview(run),
+                Effect::CancelPreview => {
+                    if let Some(task) = self.preview.take() {
+                        task.abort();
+                    }
+                }
                 other => rest.push(other),
             }
         }
@@ -93,6 +101,16 @@ impl Driver {
     pub fn cancel_all(&mut self) {
         for (_, task) in self.sources.drain() {
             task.abort();
+        }
+        if let Some(task) = self.preview.take() {
+            task.abort();
+        }
+    }
+
+    fn run_preview(&mut self, run: PreviewRun) {
+        let task = tokio::spawn(preview_task(run, self.events.clone()));
+        if let Some(previous) = self.preview.replace(task) {
+            previous.abort();
         }
     }
 
@@ -145,6 +163,39 @@ impl Driver {
 impl Drop for Driver {
     fn drop(&mut self) {
         self.cancel_all();
+    }
+}
+
+async fn preview_task(run: PreviewRun, events: UnboundedSender<Event>) {
+    if !run.delay.is_zero() {
+        tokio::time::sleep(run.delay).await;
+    }
+    let result = match run_preview(&run.invocation, &run.item).await {
+        Ok((out, stderr)) => parse_preview(&out, &run.invocation, stderr),
+        Err(error) => Err(Failure::from(error)),
+    };
+    let _ = events.send(Event::PreviewDone {
+        frame: run.frame,
+        item: run.item.id.as_str().to_owned(),
+        result,
+    });
+}
+
+/// A preview program's stdout: one JSON object.
+fn parse_preview(
+    out: &[u8],
+    invocation: &crate::protocol::Invocation,
+    stderr: String,
+) -> Result<serde_json::Map<String, serde_json::Value>, Failure> {
+    match serde_json::from_slice(out) {
+        Ok(serde_json::Value::Object(object)) => Ok(object),
+        _ => Err(Failure {
+            summary: format!(
+                "{} did not print a preview object",
+                invocation.argv.first().map_or("", String::as_str)
+            ),
+            stderr,
+        }),
     }
 }
 

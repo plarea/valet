@@ -21,6 +21,9 @@ pub const PRIVATE_TYPES: &[&str] = &[
 /// The longest item title, in characters.
 const TITLE_LIMIT: usize = 200;
 
+/// The most characters of an entry shown in the details pane.
+const PREVIEW_LIMIT: usize = 20_000;
+
 /// Whether a clipboard change with `text` and pasteboard `types` is recorded.
 #[must_use]
 pub fn should_record(text: &str, types: &[String]) -> bool {
@@ -333,7 +336,30 @@ fn item(entry: &Entry, now: u64) -> Option<Item> {
     }
     item.subtitle = Some(subtitle.join(" · "));
     item.data = Some(json!({ "text": &entry.text, "pinned": entry.pinned }));
+    item.preview = preview(entry, lines, now);
     Some(item)
+}
+
+/// The whole entry as text, with its size and age (`preview-pane` D9).
+fn preview(
+    entry: &Entry,
+    lines: usize,
+    now: u64,
+) -> Option<serde_json::Map<String, serde_json::Value>> {
+    let characters = entry.text.chars().count();
+    let mut text: String = entry.text.chars().take(PREVIEW_LIMIT).collect();
+    if characters > PREVIEW_LIMIT {
+        text.push('…');
+    }
+    let mut meta = vec![
+        json!({"label": "Characters", "value": characters.to_string()}),
+        json!({"label": "Lines", "value": lines.max(1).to_string()}),
+        json!({"label": "Copied", "value": ago(now.saturating_sub(entry.copied_at))}),
+    ];
+    if entry.pinned {
+        meta.push(json!({"label": "Pinned", "value": "Yes"}));
+    }
+    json!({ "text": text, "meta": meta }).as_object().cloned()
 }
 
 /// `just now`, `5 min ago`, `3 h ago`, `2 days ago`.

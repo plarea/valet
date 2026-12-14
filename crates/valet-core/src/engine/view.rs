@@ -6,6 +6,7 @@ use super::session::{FrameKind, RootEntry, Session};
 use super::{SourceState, VIEW_ROWS};
 use crate::config::{Command, EscapeMode, KeyChord, Quicklink, RootOrder, Source};
 use crate::item::Icon;
+use crate::preview::Meta;
 
 /// Everything the launcher shows for the top frame.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -42,6 +43,80 @@ pub struct View {
     pub banner: Option<Banner>,
     /// A message from an action.
     pub notice: Option<Notice>,
+    /// The details pane; `None` when hidden.
+    pub preview: Option<PreviewPane>,
+    /// Whether the list can show the details pane (the Preview button).
+    pub can_preview: bool,
+}
+
+/// What the details pane shows (`preview-pane` spec).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum PreviewPane {
+    /// A preview.
+    Ready {
+        /// The title and URL above the body.
+        header: Option<PreviewHeader>,
+        /// The body.
+        body: Option<PreviewBody>,
+        /// Details rows.
+        meta: Vec<Meta>,
+    },
+    /// The preview program is running.
+    Loading {
+        /// Its name, e.g. `readme-preview`.
+        program: String,
+    },
+    /// Nothing to show.
+    Empty {
+        /// Why, e.g. `intervals doesn’t have a README.`
+        message: Option<String>,
+        /// Details rows.
+        meta: Vec<Meta>,
+    },
+    /// The preview program failed.
+    Failed {
+        /// `Preview failed`.
+        title: String,
+        /// E.g. `readme-preview exited with status 1.`
+        message: String,
+        /// The last stderr line.
+        detail: Option<String>,
+        /// The kept stderr, for "Open log".
+        log: String,
+    },
+}
+
+/// A preview body, ready to render.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum PreviewBody {
+    /// Markdown rendered to HTML with formatting elements only.
+    Markdown {
+        /// The HTML.
+        html: String,
+    },
+    /// Plain text.
+    Text {
+        /// The text.
+        text: String,
+    },
+    /// A local image.
+    Image {
+        /// Its `valetpreview:` URL.
+        url: String,
+    },
+}
+
+/// The header of a preview with a `url`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PreviewHeader {
+    /// The item's title.
+    pub title: String,
+    /// The URL.
+    pub url: String,
+    /// The item's icon.
+    pub icon: Option<Icon>,
 }
 
 /// A titled group of rows.
@@ -398,6 +473,8 @@ impl Session {
             actions,
             banner: self.banner(now),
             notice: self.notice.clone(),
+            preview: self.preview_pane(),
+            can_preview: self.can_preview(),
         }
     }
 

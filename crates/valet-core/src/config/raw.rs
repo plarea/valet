@@ -84,6 +84,9 @@ pub struct Settings {
     /// apps together by how often you choose them; `kind` keeps sections by
     /// kind. Default: `use`.
     pub root_order: Option<super::RootOrder>,
+    /// Whether the details pane starts shown in lists that can preview;
+    /// ⌘Y toggles it. Default: `true`.
+    pub preview: Option<bool>,
 }
 
 /// An environment variable value.
@@ -130,6 +133,21 @@ pub struct CommandDef {
     #[serde(default)]
     #[schemars(with = "Vec<ActionDef>")]
     pub actions: Vec<Spanned<ActionDef>>,
+    /// A program that previews the selected item in the details pane, e.g.
+    /// `{ exec = ["readme-preview", "{{data.url}}"] }`. It reads `[item]` on
+    /// stdin and prints one preview object.
+    #[schemars(with = "Option<PreviewDef>")]
+    pub preview: Option<Spanned<PreviewDef>>,
+}
+
+/// A preview program.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PreviewDef {
+    /// Program and arguments; templates refer to the selected item's fields.
+    pub exec: Vec<Template>,
+    /// Run timeout, e.g. `"5s"`. Default: 10 seconds.
+    pub timeout: Option<HumanDuration>,
 }
 
 /// A reference to a source.

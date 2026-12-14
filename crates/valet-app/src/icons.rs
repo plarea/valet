@@ -63,7 +63,7 @@ fn render(_app: &str) -> Option<Vec<u8>> {
 }
 
 /// Decodes `%XX` escapes (the frontend uses `encodeURIComponent`).
-fn decode(text: &str) -> String {
+pub fn decode(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut index = 0;

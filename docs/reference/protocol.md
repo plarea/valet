@@ -65,6 +65,27 @@ echo '{"$valet": "notify", "message": "Copied clone URL"}'
 
 An action does not have to read stdin.
 
+## Preview programs
+
+A command can name a program that previews the selected item in the details
+pane (`preview = { exec = […] }`, see
+[configuration](configuration.md#command)). It runs when the selection
+rests on an item for 100 ms and that item has no `preview` of its own. It
+receives `[item]` on stdin, like an action, and must print one JSON object:
+the item's [preview](items.md#previews).
+
+```sh
+#!/bin/sh
+# Shows the README of the selected repo.
+repo=$(jq -r '.[0].data.nameWithOwner')
+gh api "repos/$repo/readme" -H "Accept: application/vnd.github.raw" \
+  | jq -Rs '{markdown: .}'
+```
+
+Moving to another item cancels the run. Results, failures included, are kept
+until the list is closed, so going back to an item does not run the program
+again. If it fails, the pane shows the error with Retry (⌘R) and Open log.
+
 ## Directives
 
 Lines with a `"$valet"` key are instructions to Valet rather than items:
@@ -85,7 +106,8 @@ one not allowed in that kind of plugin, is reported as a warning and ignored.
   stderr (the last 16 KiB are kept). Items printed before the failure are
   still shown.
 - **stderr** is never parsed; use it for diagnostics.
-- **Timeouts:** 10 seconds for sources and 30 seconds for actions by default.
+- **Timeouts:** 10 seconds for sources and preview programs, and 30 seconds
+  for actions, by default.
 - **Cancellation:** when a run times out or is no longer needed (for example
   the query changed), Valet kills the plugin's whole process group with
   `SIGKILL`, including any processes it started. Do not rely on cleanup code

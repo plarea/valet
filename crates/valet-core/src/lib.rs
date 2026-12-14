@@ -32,6 +32,7 @@ pub mod item;
 pub mod jsonl;
 pub mod mapping;
 pub mod matcher;
+pub mod preview;
 pub mod protocol;
 pub mod ranking;
 pub mod status;

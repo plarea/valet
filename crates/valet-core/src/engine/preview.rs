@@ -1,0 +1,274 @@
+//! The details pane: when it shows, running preview programs for the
+//! selection, and what it shows (`preview-pane` spec, design D3, D4).
+
+use std::path::Path;
+
+use serde_json::{Map, Value};
+
+use super::session::{FrameKind, Session, render_all};
+use super::view::{PreviewBody, PreviewHeader, PreviewPane};
+use super::{Effect, Failure, FrameId, PREVIEW_DELAY, PreviewRun};
+use crate::config::PreviewProgram;
+use crate::item::Item;
+use crate::preview::{Body, Preview, image_url, markdown_html};
+use crate::protocol::{Context, Invocation};
+
+/// A preview program's result for one item.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum PreviewEntry {
+    /// Running.
+    Loading,
+    /// The preview object it printed.
+    Ready(Map<String, Value>),
+    /// Why there is none.
+    Failed(Failure),
+}
+
+impl Session {
+    /// The top frame's command's preview program.
+    fn preview_program(&self) -> Option<&PreviewProgram> {
+        self.top()
+            .kind
+            .command()
+            .and_then(|id| self.config.command(id))
+            .and_then(|command| command.preview.as_ref())
+    }
+
+    /// Whether the top frame can show a preview: it is not root search, and
+    /// its command has a preview program or one of its items a `preview`.
+    #[must_use]
+    pub fn can_preview(&self) -> bool {
+        let frame = self.top();
+        !matches!(frame.kind, FrameKind::Root)
+            && (self.preview_program().is_some()
+                || frame.items.iter().any(|item| item.preview.is_some()))
+    }
+
+    /// Whether the details pane is shown.
+    #[must_use]
+    pub fn preview_shown(&self) -> bool {
+        self.preview_on && self.can_preview()
+    }
+
+    /// Shows or hides the details pane (`cmd+y`).
+    pub fn toggle_preview(&mut self) -> Vec<Effect> {
+        self.preview_on = !self.preview_on;
+        self.sync_preview()
+    }
+
+    /// Starts or stops the preview program for the current selection. The
+    /// launcher calls this after every input and event.
+    pub fn sync_preview(&mut self) -> Vec<Effect> {
+        let wanted = self.wanted_preview();
+        let wanted_key = wanted
+            .as_ref()
+            .map(|(frame, item)| (*frame, item.id.as_str().to_owned()));
+        if wanted_key == self.preview_run {
+            return Vec::new();
+        }
+        let mut effects = Vec::new();
+        if let Some((frame, id)) = self.preview_run.take() {
+            // The cancelled run's item runs again when it is selected again.
+            if let Some(target) = self.stack.iter_mut().find(|target| target.id == frame)
+                && target.previews.get(&id) == Some(&PreviewEntry::Loading)
+            {
+                target.previews.remove(&id);
+            }
+            if wanted.is_none() {
+                effects.push(Effect::CancelPreview);
+            }
+        }
+        let Some((frame, item)) = wanted else {
+            return effects;
+        };
+        let id = item.id.as_str().to_owned();
+        match self.preview_invocation(&item) {
+            Ok(invocation) => {
+                self.top_mut()
+                    .previews
+                    .insert(id.clone(), PreviewEntry::Loading);
+                self.preview_run = Some((frame, id));
+                effects.push(Effect::RunPreview(PreviewRun {
+                    frame,
+                    item,
+                    invocation,
+                    delay: PREVIEW_DELAY,
+                }));
+            }
+            Err(failure) => {
+                self.top_mut()
+                    .previews
+                    .insert(id, PreviewEntry::Failed(failure));
+                if !effects.contains(&Effect::CancelPreview) {
+                    effects.push(Effect::CancelPreview);
+                }
+            }
+        }
+        effects
+    }
+
+    /// The selected item when its preview program should be running.
+    fn wanted_preview(&self) -> Option<(FrameId, Item)> {
+        if !self.preview_shown() {
+            return None;
+        }
+        self.preview_program()?;
+        let item = self.selected_item()?;
+        if item.preview.is_some() {
+            return None;
+        }
+        let frame = self.top();
+        match frame.previews.get(item.id.as_str()) {
+            None | Some(PreviewEntry::Loading) => Some((frame.id, item.clone())),
+            Some(_) => None,
+        }
+    }
+
+    fn preview_invocation(&self, item: &Item) -> Result<Invocation, Failure> {
+        let program = self
+            .preview_program()
+            .ok_or_else(|| Failure::new("no preview program"))?;
+        let context = serde_json::to_value(item).unwrap_or(Value::Null);
+        let rendered = render_all(&program.argv, &context, "preview.exec")?;
+        let command = self.top().kind.command().unwrap_or_default().to_owned();
+        let args = match &self.top().kind {
+            FrameKind::Source { args, .. } => args.clone(),
+            _ => self
+                .config
+                .command(&command)
+                .map_or_default(|command| command.args.clone()),
+        };
+        let mut invocation = Invocation::preview(
+            rendered,
+            self.env.clone(),
+            Context {
+                cache_dir: self.plugin_cache.as_ref().map(|dir| dir.join(&command)),
+                command,
+                query: None,
+                args,
+            },
+        );
+        if let Some(timeout) = program.timeout {
+            invocation.timeout = timeout;
+        }
+        Ok(invocation)
+    }
+
+    /// Applies a finished preview run.
+    pub(super) fn preview_done(
+        &mut self,
+        frame: FrameId,
+        item: String,
+        result: Result<Map<String, Value>, Failure>,
+    ) {
+        if self.preview_run.as_ref() == Some(&(frame, item.clone())) {
+            self.preview_run = None;
+        }
+        if let Some(target) = self.stack.iter_mut().find(|target| target.id == frame) {
+            let entry = match result {
+                Ok(object) => PreviewEntry::Ready(object),
+                Err(failure) => PreviewEntry::Failed(failure),
+            };
+            target.previews.insert(item, entry);
+        }
+    }
+
+    /// Forgets the selected item's failed preview so it runs again; false if
+    /// it did not fail.
+    pub(super) fn forget_failed_preview(&mut self) -> bool {
+        if !self.preview_shown() {
+            return false;
+        }
+        let Some(id) = self.selected_item().map(|item| item.id.as_str().to_owned()) else {
+            return false;
+        };
+        let frame = self.top_mut();
+        if matches!(frame.previews.get(&id), Some(PreviewEntry::Failed(_))) {
+            frame.previews.remove(&id);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// The selected item's failed preview's stderr, for "Open log".
+    #[must_use]
+    pub fn preview_log(&self) -> Option<String> {
+        match self.preview_pane()? {
+            PreviewPane::Failed { log, .. } => Some(log),
+            _ => None,
+        }
+    }
+
+    /// What the details pane shows, or `None` when it is hidden.
+    pub(super) fn preview_pane(&self) -> Option<PreviewPane> {
+        if !self.preview_shown() {
+            return None;
+        }
+        let Some(item) = self.selected_item() else {
+            return Some(PreviewPane::Empty {
+                message: None,
+                meta: Vec::new(),
+            });
+        };
+        if let Some(object) = &item.preview {
+            return Some(ready(item, &Preview::parse(object)));
+        }
+        let Some(program) = self.preview_program() else {
+            return Some(PreviewPane::Empty {
+                message: None,
+                meta: Vec::new(),
+            });
+        };
+        Some(match self.top().previews.get(item.id.as_str()) {
+            None | Some(PreviewEntry::Loading) => PreviewPane::Loading {
+                program: program_name(program),
+            },
+            Some(PreviewEntry::Ready(object)) => ready(item, &Preview::parse(object)),
+            Some(PreviewEntry::Failed(failure)) => PreviewPane::Failed {
+                title: "Preview failed".to_owned(),
+                message: format!("{}.", failure.summary),
+                detail: failure.last_stderr_line().map(str::to_owned),
+                log: failure.stderr.clone(),
+            },
+        })
+    }
+}
+
+/// The pane for a parsed preview: its content, or "No preview".
+fn ready(item: &Item, preview: &Preview) -> PreviewPane {
+    let body = preview.body.as_ref().and_then(|body| match body {
+        Body::Image(path) => image_url(path).map(|url| PreviewBody::Image { url }),
+        Body::Markdown(markdown) => Some(PreviewBody::Markdown {
+            html: markdown_html(markdown),
+        }),
+        Body::Text(text) => Some(PreviewBody::Text { text: text.clone() }),
+    });
+    let header = preview.url.as_ref().map(|url| PreviewHeader {
+        title: item.title.clone(),
+        url: url.clone(),
+        icon: item.icon.clone(),
+    });
+    if body.is_none() && header.is_none() {
+        return PreviewPane::Empty {
+            message: preview.message.clone(),
+            meta: preview.meta.clone(),
+        };
+    }
+    PreviewPane::Ready {
+        header,
+        body,
+        meta: preview.meta.clone(),
+    }
+}
+
+/// The program's file name, e.g. `readme-preview`.
+fn program_name(program: &PreviewProgram) -> String {
+    program.argv.first().map_or_else(String::new, |first| {
+        let text = first.as_str();
+        Path::new(text).file_name().map_or_else(
+            || text.to_owned(),
+            |name| name.to_string_lossy().into_owned(),
+        )
+    })
+}

@@ -1,0 +1,20 @@
+#!/bin/sh
+# Previews a GitHub repo item in Valet's details pane: its README as
+# Markdown, with the default branch and main language as details. Reads the
+# selected item as `[item]` on stdin; needs gh and jq.
+set -eu
+
+repo=$(jq -r '.[0].data.nameWithOwner')
+name=${repo#*/}
+info=$(gh repo view "${repo}" --json defaultBranchRef,primaryLanguage)
+readme=$(gh api "repos/${repo}/readme" -H "Accept: application/vnd.github.raw" 2>/dev/null) || readme=""
+
+jq -n --arg repo "${repo}" --arg name "${name}" --arg readme "${readme}" --argjson info "${info}" '
+  {
+    meta: [
+      {label: "Repository", value: $repo},
+      {label: "Branch", value: ($info.defaultBranchRef.name // "")},
+      {label: "Language", value: ($info.primaryLanguage.name // "None")}
+    ]
+  }
+  + if $readme == "" then {message: "\($name) has no README."} else {markdown: $readme} end'

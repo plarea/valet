@@ -65,6 +65,7 @@ item = { id = "{{url}}", title = "#{{number}} {{title}}" }
 | `clipboard_history` | `500` | Most unpinned clipboard history entries kept; `0` turns recording off |
 | `apps_in_root` | `true` | Show installed apps (`builtin:apps`) in root search when typing |
 | `root_order` | `"use"` | How root search orders rows: `"use"` ranks commands, quicklinks and apps in one list by match and how often you choose them, with "Frequently used" first when nothing is typed; `"kind"` keeps sections (Commands, Quick links, Applications) and shows only commands when nothing is typed. See [launcher](launcher.md#root-search-order) |
+| `preview` | `true` | Whether the details pane starts shown in lists that have previews; ⌘Y shows and hides it. See [launcher](launcher.md#details-pane) |
 | `escape` | `"back"` | What Escape does: `"back"` clears the query, then goes back a level, then hides; `"close"` hides at once |
 | `launch_at_login` | `true` | Start Valet.app when you log in (applied when the app starts or reloads the config) |
 
@@ -87,6 +88,7 @@ and `~` are expanded when the environment is resolved.
 | `hotkey` | no | Global key chord that opens the command (or runs its `action`) |
 | `icon` | no | `{ symbol = … }`, `{ path = … }`, `{ app = … }` or `{ emoji = … }` |
 | `args` | no | Table passed to plugins as JSON in `VALET_ARGS` |
+| `preview` | no (only with `source`) | `{ exec = [...], timeout = "5s" }`: a program that previews the selected item; see [preview programs](protocol.md#preview-programs). Its templates refer to the item's fields, like an action's |
 
 A command with `action` instead of `source` is an **action command**: it
 has no list, and Enter on it in root search (or its hotkey) runs the action

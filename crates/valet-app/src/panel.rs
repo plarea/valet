@@ -1,12 +1,23 @@
 //! Showing, placing and hiding the launcher window.
 
-use tauri::{AppHandle, Manager, PhysicalPosition, WebviewWindow};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, WebviewWindow};
 use valet_core::engine::unix_now;
 
 use crate::engine::{self, AppState};
 
 /// The launcher window's label.
 pub const LABEL: &str = "main";
+
+/// The window's width without and with the details pane, and its height,
+/// in points (`preview-pane` spec, design D7).
+const WIDTH: f64 = 720.0;
+const SPLIT_WIDTH: f64 = 960.0;
+const HEIGHT: f64 = 486.0;
+
+/// Whether the window is at [`SPLIT_WIDTH`].
+static SPLIT: AtomicBool = AtomicBool::new(false);
 
 fn window(app: &AppHandle) -> Option<WebviewWindow> {
     app.get_webview_window(LABEL)
@@ -20,6 +31,28 @@ pub fn show(app: &AppHandle) {
     let _ = app.show();
     let _ = window.show();
     let _ = window.set_focus();
+}
+
+/// Sizes the window for the details pane, keeping its center.
+pub fn fit(app: &AppHandle, split: bool) {
+    if SPLIT.swap(split, Ordering::SeqCst) == split {
+        return;
+    }
+    let Some(window) = window(app) else { return };
+    let width = if split { SPLIT_WIDTH } else { WIDTH };
+    let before = window.outer_size().ok();
+    if let Err(err) = window.set_size(LogicalSize::new(width, HEIGHT)) {
+        eprintln!("valet: cannot resize the launcher: {err}");
+        return;
+    }
+    if let (Some(before), Ok(after), Ok(position)) =
+        (before, window.outer_size(), window.outer_position())
+    {
+        let shift = (i64::from(after.width) - i64::from(before.width)) / 2;
+        if let Ok(x) = i32::try_from(i64::from(position.x) - shift) {
+            let _ = window.set_position(PhysicalPosition::new(x, position.y));
+        }
+    }
 }
 
 /// Hides the launcher and gives focus back to the previous app.
@@ -64,7 +97,8 @@ pub fn toggle(app: &AppHandle) {
     }
 }
 
-/// A command hotkey: show the launcher with `id` open.
+/// A command hotkey: show the launcher with `id` open. The window appears
+/// after the first view, so it opens at the width that view needs.
 pub fn open_command(app: &AppHandle, id: String) {
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -74,8 +108,9 @@ pub fn open_command(app: &AppHandle, id: String) {
         let mut effects = engine.session.reset(now);
         effects.extend(engine.session.open_command(&id, "", now));
         engine::apply(&handle, &mut engine, effects);
+        drop(engine);
+        show(&handle);
     });
-    show(app);
 }
 
 /// A quicklink hotkey: shows root search with `<keyword> ` typed.

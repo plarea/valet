@@ -8,6 +8,7 @@ mod hotkeys;
 mod icons;
 mod input;
 mod panel;
+mod previews;
 #[cfg(target_os = "macos")]
 mod status;
 mod watch;
@@ -19,6 +20,9 @@ fn main() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .register_asynchronous_uri_scheme_protocol(icons::SCHEME, |_ctx, request, responder| {
             icons::respond(&request, responder);
+        })
+        .register_asynchronous_uri_scheme_protocol(previews::SCHEME, |_ctx, request, responder| {
+            previews::respond(&request, responder);
         })
         .invoke_handler(tauri::generate_handler![input::input, input::view])
         .setup(|app| {

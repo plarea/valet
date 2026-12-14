@@ -15,7 +15,7 @@ reference for that format. The exact rules are specified in
 | `subtitle` | string | no | Shown next to the title and searched. |
 | `keywords` | array of strings | no | Searched but not shown. |
 | `icon` | object | no | See [Icons](#icons). |
-| `preview` | object | no | Reserved for the preview pane; carried but not used yet. |
+| `preview` | object | no | What the details pane shows for the item; see [Previews](#previews). |
 | `data` | any JSON | no | Passed to actions unchanged, e.g. `{"url": "…", "sshUrl": "…"}`. |
 
 A minimal item:
@@ -47,6 +47,31 @@ non-empty string:
 | `app` | `{"app": "com.apple.Safari"}` | An app's icon, by bundle identifier or path |
 | `symbol` | `{"symbol": "doc.on.clipboard"}` | A system symbol (SF Symbols on macOS) |
 | `emoji` | `{"emoji": "🎉"}` | An emoji or short text |
+
+## Previews
+
+When a list has previews, the launcher widens and shows the selected item's
+`preview` beside the results. Every field is optional:
+
+| Field | Type | Shows |
+| --- | --- | --- |
+| `markdown` | string | Rendered Markdown. Raw HTML is shown as text, links as their text, images as their alt text |
+| `text` | string | Plain text in a monospace font |
+| `image` | string | A local image: an absolute path to a PNG, JPEG, GIF, WebP or SVG file under 20 MB |
+| `url` | string | A header with the item's icon, title and this URL |
+| `meta` | array of `{"label": …, "value": …}` | Details rows, in order, under the preview |
+| `message` | string | The line under "No preview" when there is nothing else to show |
+
+One body is shown, preferring `image`, then `markdown`, then `text`. A field
+of the wrong type is ignored, so one bad field never hides the rest. Remote
+images are not loaded.
+
+```json
+{"id": "https://github.com/plarea/valet", "title": "valet", "preview": {"markdown": "# valet\n\nA launcher.", "meta": [{"label": "Branch", "value": "main"}]}}
+```
+
+A preview that is slow to compute can come from a command's preview program
+instead; see the [plugin protocol](protocol.md#preview-programs).
 
 ## Errors and warnings
 

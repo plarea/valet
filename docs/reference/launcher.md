@@ -25,7 +25,8 @@ builds, `VALET_SHOW_ON_START=1` shows the panel at startup.
 | ↵ | Run the Enter action (in root search: open the command) |
 | ⇥ | Open the selected command with the current query |
 | ⌘K | Open or close the action palette |
-| ⌘R | Retry the source, ignoring the cache |
+| ⌘R | Retry the source, ignoring the cache; or retry a failed preview |
+| ⌘Y | Show or hide the details pane |
 | ⌘, ⌃ or ⌥ chords | Run the action bound to that key; other chords (⌘A, ⌘V) edit text |
 | esc | Close the palette, clear the query, go back, or hide; with `[settings] escape = "close"`, close the palette or hide |
 
@@ -50,6 +51,24 @@ Uses fade by half every 7 days. They are stored in `frecency.json` in the
 data directory (`~/.local/share/valet`); deleting it starts over. With
 `root_order = "kind"`, results stay in fixed sections and only commands are
 shown when nothing is typed.
+
+## Details pane
+
+A list whose items have a [`preview`](items.md#previews), or whose command
+has a [preview program](protocol.md#preview-programs), shows the selected
+item's preview beside the results. The launcher widens from 720 to 960
+points, and each row shows its subtitle under its title. The pane shows
+Markdown, text, an image, or a page's title and URL, with details rows
+under it. While a preview program runs it shows a loading state; if the
+program fails it shows the error with Retry (⌘R) and Open log.
+
+⌘Y, or the footer's Preview button, shows and hides the pane until the
+configuration is reloaded. `[settings] preview = false` starts with it
+hidden. Root search and lists without previews keep the narrow layout.
+
+Clipboard history shows the whole entry with its size and age, and the
+[browser tabs](../cookbook.md#browser-tabs) recipe shows each tab's URL,
+window and position.
 
 ## Working on the frontend
 

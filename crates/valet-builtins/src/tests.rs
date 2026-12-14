@@ -320,6 +320,13 @@ mod clipboard {
             "  first line  \nsecond"
         );
         assert!(items[1].subtitle.as_deref().unwrap().ends_with("· 2 lines"));
+        let preview = items[1].preview.as_ref().unwrap();
+        assert_eq!(preview["text"], "  first line  \nsecond");
+        assert_eq!(
+            preview["meta"][0],
+            serde_json::json!({"label": "Characters", "value": "21"})
+        );
+        assert_eq!(preview["meta"][1]["value"], "2");
 
         let outcome = provider
             .action("clipboard.set", None, vec![items[1].clone()])

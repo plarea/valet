@@ -92,6 +92,9 @@ fn resolve_main_tables(check: &mut Checker<'_>, config: &mut Config) {
                 if let Some(order) = settings.get_ref().root_order {
                     config.root_order = order;
                 }
+                if let Some(preview) = settings.get_ref().preview {
+                    config.preview = preview;
+                }
             } else {
                 check.report(
                     index,
@@ -212,6 +215,7 @@ fn resolve_commands<'a>(
                     None
                 }
             };
+            let preview = resolve_preview(check, index, def);
             if let Some((source, actions)) = resolved {
                 config.commands.push(Command {
                     id: def.id.get_ref().clone(),
@@ -225,6 +229,7 @@ fn resolve_commands<'a>(
                     args: def.args.clone().unwrap_or_default(),
                     source,
                     actions,
+                    preview,
                 });
             }
         }
@@ -431,6 +436,31 @@ fn check_command_names<'a>(
                 .insert(hotkey.get_ref().clone(), (index, hotkey.span()));
         }
     }
+}
+
+fn resolve_preview(
+    check: &mut Checker<'_>,
+    file: usize,
+    def: &raw::CommandDef,
+) -> Option<crate::config::PreviewProgram> {
+    let preview = def.preview.as_ref()?;
+    if def.source.is_none() {
+        check.report(
+            file,
+            &preview.span(),
+            format!(
+                "command `{}` has `preview` but no `source`",
+                def.id.get_ref()
+            ),
+            Some("previews show the items of a source".to_owned()),
+        );
+        return None;
+    }
+    check_exec(check, file, &preview.span(), &preview.get_ref().exec);
+    Some(crate::config::PreviewProgram {
+        argv: preview.get_ref().exec.clone(),
+        timeout: preview.get_ref().timeout.map(|d| d.0),
+    })
 }
 
 fn check_exec(

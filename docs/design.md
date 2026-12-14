@@ -95,7 +95,7 @@ string, so that the selected item still carries its source-specific data
   "subtitle": "Launcher",                    // optional, displayed and searched
   "keywords": ["launcher", "rust"],          // optional, searched but not displayed
   "icon": { "path": "…" },                   // optional: path, app bundle, SF Symbol, or emoji
-  "preview": { "markdown": "…" },            // optional, reserved for v1.x
+  "preview": { "markdown": "…" },            // optional, shown in the details pane
   "data": { "url": "…", "sshUrl": "…" }      // optional, arbitrary JSON passed to actions
 }
 ```
@@ -648,7 +648,6 @@ app, and the launcher's new rows and default keys.
 
 ### Later
 
-- Previews (markdown, image, file) in the panel.
 - Multi-select UI.
 - TypeScript and/or Lua SDK packages.
 - Query-source helpers (calculator, web search).

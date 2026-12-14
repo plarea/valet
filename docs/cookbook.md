@@ -45,6 +45,31 @@ exec = [
 item = { id = "{{url}}", title = "#{{number}} {{title}}", subtitle = "{{author.login}}" }
 ```
 
+### README in the details pane
+
+Add a preview program to the command above to show each repo's README beside
+the list, with its branch and language as details. The program is
+[`repo-readme`](cookbook/bin/repo-readme). Put it on your `PATH`, for example
+in `~/.config/valet/bin/`. It runs when the selection rests on a repo, and
+the result is kept until the list closes.
+
+```toml
+[[command]]
+id = "plarea-repos-readme"
+name = "Plarea repos"
+source = { exec = [
+  "gh", "repo", "list", "plarea", "--limit", "500",
+  "--json", "name,nameWithOwner,description,url,sshUrl",
+], cache = "1h", item = { id = "{{url}}", title = "{{name}}", subtitle = "{{description}}" } }
+preview = { exec = ["repo-readme"] }
+actions = [
+  { key = "enter", name = "Open in browser", run = "builtin:open", with = "{{data.url}}" },
+]
+```
+
+A source can also put a `preview` object in each item directly; see
+[previews](reference/items.md#previews).
+
 ## Search pull requests across an organisation
 
 A query source: `gh` runs again as you type (after a short pause), searching
@@ -90,6 +115,9 @@ actions = [
   { key = "cmd+w", name = "Close tab", exec = ["browser-tabs", "close", "{{data.browser}}", "{{id}}"] },
 ]
 ```
+
+Each tab's details pane shows its URL, the browser, and the window and
+position of the tab.
 
 If you set up Valet before `valet init` wrote the script, copy it from the
 link above into `~/.config/valet/bin/` and make it executable
