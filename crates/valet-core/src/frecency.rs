@@ -134,6 +134,34 @@ impl Frecency {
             .map_or(0.0, |entry| entry.at(now))
     }
 
+    /// Learned scores for `query` in `namespace`, by id: uses recorded
+    /// under [`query_namespace`] for the same query count fully, and those
+    /// for a longer query that starts with it count half (typing `s` after
+    /// choosing with `saf`). A shorter recorded query does not count: typing
+    /// more is more specific (rank-root-by-use D2).
+    #[must_use]
+    pub fn learned(&self, namespace: &str, query: &str, now: u64) -> HashMap<&str, f64> {
+        let mut scores: HashMap<&str, f64> = HashMap::new();
+        let Some(query) = normalize(query) else {
+            return scores;
+        };
+        let prefix = format!("{namespace}?");
+        for ((command, id), entry) in &self.entries {
+            let Some(recorded) = command.strip_prefix(&prefix) else {
+                continue;
+            };
+            let weight = if recorded == query {
+                1.0
+            } else if recorded.starts_with(&query) {
+                0.5
+            } else {
+                continue;
+            };
+            *scores.entry(id.as_str()).or_default() += weight * entry.at(now);
+        }
+        scores
+    }
+
     /// Number of entries.
     #[must_use]
     pub fn len(&self) -> usize {
@@ -145,6 +173,18 @@ impl Frecency {
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
+}
+
+/// The namespace that records choices made after typing `query` in
+/// `namespace`; `None` for an empty query.
+#[must_use]
+pub fn query_namespace(namespace: &str, query: &str) -> Option<String> {
+    normalize(query).map(|query| format!("{namespace}?{query}"))
+}
+
+fn normalize(query: &str) -> Option<String> {
+    let query = query.trim().to_lowercase();
+    (!query.is_empty()).then_some(query)
 }
 
 #[cfg(test)]
@@ -210,5 +250,33 @@ mod tests {
         assert_eq!(loaded.len(), MAX_ENTRIES);
         assert!(loaded.value("c", "0", NOW) > 1.5);
         assert_eq!(loaded.value("c", &MAX_ENTRIES.to_string(), NOW), 0.0);
+    }
+
+    #[test]
+    fn learned_queries() {
+        let mut frecency = Frecency::new();
+        let saf = query_namespace("root", " SAF ").unwrap();
+        assert_eq!(saf, "root?saf");
+        frecency.record(&saf, "safari", NOW);
+        frecency.record(&saf, "safari", NOW);
+        frecency.record(&query_namespace("root", "s").unwrap(), "slack", NOW);
+        frecency.record(&query_namespace("root", "xcode").unwrap(), "xcode", NOW);
+        frecency.record("root", "safari", NOW);
+
+        let exact = frecency.learned("root", "saf", NOW);
+        assert!((exact["safari"] - 2.0).abs() < 1e-9);
+        // `s` is a prefix of `saf`: half weight; `slack` was chosen with `s`.
+        let prefix = frecency.learned("root", "S", NOW);
+        assert!((prefix["safari"] - 1.0).abs() < 1e-9);
+        assert!((prefix["slack"] - 1.0).abs() < 1e-9);
+        assert!(!prefix.contains_key("xcode"));
+        // Typing further than the recorded query does not count.
+        assert!(
+            !frecency
+                .learned("root", "safari", NOW)
+                .contains_key("safari")
+        );
+        assert_eq!(frecency.learned("root", "  ", NOW), HashMap::new());
+        assert_eq!(query_namespace("root", ""), None);
     }
 }

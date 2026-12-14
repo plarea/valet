@@ -63,7 +63,8 @@ item = { id = "{{url}}", title = "#{{number}} {{title}}" }
 | --- | --- | --- |
 | `hotkey` | `"alt+space"` | Global key chord that opens the launcher |
 | `clipboard_history` | `500` | Most unpinned clipboard history entries kept; `0` turns recording off |
-| `apps_in_root` | `true` | Show installed apps (`builtin:apps`) under "Applications" when typing in root search |
+| `apps_in_root` | `true` | Show installed apps (`builtin:apps`) in root search when typing |
+| `root_order` | `"use"` | How root search orders rows: `"use"` ranks commands, quicklinks and apps in one list by match and how often you choose them, with "Frequently used" first when nothing is typed; `"kind"` keeps sections (Commands, Quick links, Applications) and shows only commands when nothing is typed. See [launcher](launcher.md#root-search-order) |
 | `escape` | `"back"` | What Escape does: `"back"` clears the query, then goes back a level, then hides; `"close"` hides at once |
 | `launch_at_login` | `true` | Start Valet.app when you log in (applied when the app starts or reloads the config) |
 

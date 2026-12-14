@@ -80,6 +80,10 @@ pub struct Settings {
     /// What Escape does: `back` clears the query, then goes back a level,
     /// then closes; `close` closes at once. Default: `back`.
     pub escape: Option<super::EscapeMode>,
+    /// How root search orders its rows: `use` ranks commands, quick links and
+    /// apps together by how often you choose them; `kind` keeps sections by
+    /// kind. Default: `use`.
+    pub root_order: Option<super::RootOrder>,
 }
 
 /// An environment variable value.

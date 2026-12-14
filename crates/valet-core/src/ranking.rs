@@ -8,6 +8,9 @@ const KEYWORD_PENALTY: f64 = 4.0;
 /// Weight of `ln(1 + frecency)` in the final score.
 const FRECENCY_WEIGHT: f64 = 8.0;
 
+/// Weight of `ln(1 + learned)` in root search (rank-root-by-use D3).
+const LEARNED_WEIGHT: f64 = 20.0;
+
 /// Something that can be ranked.
 #[derive(Debug, Clone, Copy)]
 pub struct Candidate<'a> {
@@ -34,12 +37,24 @@ pub struct Ranked {
 /// order.
 #[must_use]
 pub fn rank(candidates: &[Candidate<'_>], query: &str) -> Vec<Ranked> {
+    rank_learned(candidates, query, |_| 0.0)
+}
+
+/// [`rank`] plus a learned-query score per candidate index, weighted by
+/// `20 · ln(1 + learned)` (root search).
+#[must_use]
+pub fn rank_learned(
+    candidates: &[Candidate<'_>],
+    query: &str,
+    learned: impl Fn(usize) -> f64,
+) -> Vec<Ranked> {
     let empty = query.trim().is_empty();
     let mut ranked: Vec<Ranked> = candidates
         .iter()
         .enumerate()
         .filter_map(|(index, candidate)| {
-            let bonus = FRECENCY_WEIGHT * candidate.frecency.max(0.0).ln_1p();
+            let bonus = FRECENCY_WEIGHT * candidate.frecency.max(0.0).ln_1p()
+                + LEARNED_WEIGHT * learned(index).max(0.0).ln_1p();
             if empty {
                 return Some(Ranked {
                     index,

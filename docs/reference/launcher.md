@@ -32,6 +32,25 @@ builds, `VALET_SHOW_ON_START=1` shows the panel at startup.
 Click a row to select it; double-click to run its Enter action. Hiding the
 launcher returns focus to the previous app and resets it to root search.
 
+## Root search order
+
+Root search learns from what you choose (`[settings] root_order = "use"`,
+the default):
+
+- **Typing** ranks commands, quicklinks and apps together in one list, by
+  how well they match plus how often and how recently you chose them.
+- **Learned queries:** what you choose after typing something is remembered
+  for that query. Choosing Safari after typing `saf` makes `saf`, and also
+  `s` and `sa`, favour Safari next time. A much closer match still wins:
+  `clo` finds Clock even if you once chose Clipboard history after `c`.
+- **Nothing typed:** "Frequently used" lists up to 8 commands, quicklinks
+  and apps you use most, followed by your other commands in config order.
+
+Uses fade by half every 7 days. They are stored in `frecency.json` in the
+data directory (`~/.local/share/valet`); deleting it starts over. With
+`root_order = "kind"`, results stay in fixed sections and only commands are
+shown when nothing is typed.
+
 ## Working on the frontend
 
 The frontend is plain HTML, CSS and JavaScript in `crates/valet-app/ui`

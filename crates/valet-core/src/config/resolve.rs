@@ -89,6 +89,9 @@ fn resolve_main_tables(check: &mut Checker<'_>, config: &mut Config) {
                 if let Some(escape) = settings.get_ref().escape {
                     config.escape = escape;
                 }
+                if let Some(order) = settings.get_ref().root_order {
+                    config.root_order = order;
+                }
             } else {
                 check.report(
                     index,

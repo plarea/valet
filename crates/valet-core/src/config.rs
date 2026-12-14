@@ -159,6 +159,8 @@ pub struct Config {
     pub launch_at_login: bool,
     /// What Escape does (`[settings] escape`).
     pub escape: EscapeMode,
+    /// How root search orders its rows (`[settings] root_order`).
+    pub root_order: RootOrder,
     /// `[env]`, values unexpanded, arrays joined with `:`.
     pub env: BTreeMap<String, String>,
     /// Commands, in file order.
@@ -180,6 +182,21 @@ pub enum EscapeMode {
     Back,
     /// Close the launcher.
     Close,
+}
+
+/// How root search orders its rows (rank-root-by-use).
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize, Serialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum RootOrder {
+    /// One list ranked by match, frecency and learned queries; frequently
+    /// used entries first when the query is empty.
+    #[default]
+    Use,
+    /// Sections by kind (commands, quick links, apps); only commands when the
+    /// query is empty.
+    Kind,
 }
 
 /// A URL opened from root search (`[[quicklink]]`).
@@ -252,6 +269,7 @@ impl Config {
             apps_in_root: true,
             launch_at_login: true,
             escape: EscapeMode::Back,
+            root_order: RootOrder::Use,
             clipboard_history: DEFAULT_CLIPBOARD_HISTORY,
             env: BTreeMap::new(),
             commands: Vec::new(),

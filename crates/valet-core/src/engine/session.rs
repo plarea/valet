@@ -13,7 +13,9 @@ use super::{
 };
 use crate::builtins::{self, Kind};
 use crate::cache;
-use crate::config::{Action, ActionKind, Command, Config, EscapeMode, KeyChord, Quicklink, Source};
+use crate::config::{
+    Action, ActionKind, Command, Config, EscapeMode, KeyChord, Quicklink, RootOrder, Source,
+};
 use crate::frecency::Frecency;
 use crate::item::{Item, ItemId};
 use crate::matcher::fuzzy;
@@ -88,7 +90,7 @@ pub struct Session {
     pub(super) config: Arc<Config>,
     env: Env,
     plugin_cache: Option<PathBuf>,
-    frecency: Frecency,
+    pub(super) frecency: Frecency,
     pub(super) stack: Vec<Frame>,
     next_id: FrameId,
     pub(super) palette: Option<Palette>,
@@ -241,9 +243,17 @@ impl Session {
         self.rerank_frame(index, now);
     }
 
-    /// Root search's ranking: commands, then (with a query) the active
-    /// quicklink or matching quicklinks, then matching apps.
+    /// Root search's ranking (`root_order`).
     fn rank_root(&self, now: u64) -> Vec<Ranked> {
+        match self.config.root_order {
+            RootOrder::Use => self.rank_root_by_use(now),
+            RootOrder::Kind => self.rank_root_by_kind(now),
+        }
+    }
+
+    /// Ranking by kind: commands, then (with a query) the active quicklink
+    /// or matching quicklinks, then matching apps.
+    fn rank_root_by_kind(&self, now: u64) -> Vec<Ranked> {
         let active = self.active_quicklink().map(|(link, _)| link);
         let frame = &self.stack[0];
         let keywords: Vec<Vec<String>> = self
@@ -537,6 +547,7 @@ impl Session {
                 .map(|(index, _)| *index);
             return index.map_or_else(Vec::new, |index| self.run_action(index, now));
         }
+        self.learn_root_choice(now);
         if let Some(RootEntry::Quicklink(index, _)) = self.selected_root_entry() {
             return self.run_quicklink(index, now);
         }
@@ -544,8 +555,7 @@ impl Session {
             let query = String::new();
             return self.open_selected_command(&query, now);
         }
-        let enter = KeyChord::enter();
-        self.key(&enter, now).unwrap_or_default()
+        self.run_key(&KeyChord::enter(), now).unwrap_or_default()
     }
 
     /// Tab in root search: open the selected command with the query.
@@ -553,6 +563,7 @@ impl Session {
         if !self.at_root() || self.palette.is_some() {
             return Vec::new();
         }
+        self.learn_root_choice(now);
         if let Some(RootEntry::Quicklink(_, link)) = self.selected_root_entry() {
             let query = format!("{} ", link.keyword);
             return self.set_query(&query, now);
@@ -571,6 +582,17 @@ impl Session {
 
     /// Runs the action bound to `key`, if the top frame has one.
     pub fn key(&mut self, key: &KeyChord, now: u64) -> Option<Vec<Effect>> {
+        if self
+            .actions()
+            .iter()
+            .any(|action| action.keys.contains(key))
+        {
+            self.learn_root_choice(now);
+        }
+        self.run_key(key, now)
+    }
+
+    fn run_key(&mut self, key: &KeyChord, now: u64) -> Option<Vec<Effect>> {
         let index = self
             .actions()
             .iter()

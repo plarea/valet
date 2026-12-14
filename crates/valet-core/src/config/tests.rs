@@ -684,6 +684,20 @@ fn escape_setting() {
 }
 
 #[test]
+fn root_order_setting() {
+    use crate::config::RootOrder;
+    assert_eq!(load_ok(&[("valet.toml", "")]).root_order, RootOrder::Use);
+    let config = load_ok(&[("valet.toml", "[settings]\nroot_order = \"kind\"\n")]);
+    assert_eq!(config.root_order, RootOrder::Kind);
+    let problem = one_problem(&[("valet.toml", "[settings]\nroot_order = \"alpha\"\n")]);
+    assert_eq!(problem.line, Some(2), "{problem:?}");
+    assert!(
+        problem.message.contains("use") && problem.message.contains("kind"),
+        "{problem:?}"
+    );
+}
+
+#[test]
 fn action_commands() {
     let config = load_ok(&[(
         "valet.toml",

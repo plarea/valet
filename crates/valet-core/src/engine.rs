@@ -6,6 +6,7 @@
 //! [`Session::view`].
 
 mod driver;
+mod root;
 mod session;
 mod view;
 

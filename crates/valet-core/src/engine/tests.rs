@@ -846,7 +846,16 @@ fn app(name: &str) -> Item {
 
 /// A session whose root search has loaded `apps`.
 fn with_root_apps(apps: Vec<Item>) -> Session {
-    let mut session = session();
+    load_root_apps(session(), apps)
+}
+
+/// A session with `[settings] root_order = "kind"`.
+fn kind_session() -> Session {
+    let config = format!("[settings]\nroot_order = \"kind\"\n{CONFIG}");
+    Session::new(load(&config), env(), Frecency::new(), None, NOW)
+}
+
+fn load_root_apps(mut session: Session, apps: Vec<Item>) -> Session {
     let effects = session.start();
     let run = source_run(&effects).clone();
     assert_eq!(argv(&run), ["builtin:apps"]);
@@ -880,9 +889,9 @@ fn root_apps_appear_when_typing() {
     session.set_query("cl", NOW);
     let view = session.view(NOW);
     let labels: Vec<_> = view.sections.iter().map(|s| s.label.as_str()).collect();
-    assert_eq!(labels, ["Commands", "Applications"]);
+    assert_eq!(labels, ["Results"]);
     assert_eq!(titles(&view), ["Clipboard history", "Clock"]);
-    assert_eq!(view.sections[1].rows[0].positions, [0, 1]);
+    assert_eq!(view.sections[0].rows[1].positions, [0, 1]);
     assert_eq!(view.primary.as_deref(), Some("Open command"));
 
     session.move_selection(1);
@@ -1029,7 +1038,7 @@ fn quicklink_keyword_search() {
     let mut session = with_quicklinks();
     session.set_query("npm react dom", NOW);
     let view = session.view(NOW);
-    assert_eq!(view.sections[0].label, "Quick links");
+    assert_eq!(view.sections[0].label, "Results");
     assert_eq!(view.selected, Some(0));
     let row = &view.sections[0].rows[0];
     assert_eq!(row.title, "Search npm for “react dom”");
@@ -1065,18 +1074,10 @@ fn finding_a_quicklink_fills_its_keyword() {
     let mut session = with_quicklinks();
     session.set_query("np", NOW);
     let view = session.view(NOW);
-    let section = view
-        .sections
+    let index = titles(&view)
         .iter()
-        .find(|section| section.label == "Quick links")
-        .expect("quick links section");
-    assert_eq!(section.rows[0].title, "npm");
-    let index = view
-        .sections
-        .iter()
-        .take_while(|s| s.label != "Quick links")
-        .map(|s| s.rows.len())
-        .sum::<usize>();
+        .position(|title| title == "npm")
+        .expect("the npm quicklink");
     session.select(index);
     assert_eq!(session.enter(NOW), []);
     assert_eq!(session.view(NOW).query, "npm ");
@@ -1164,4 +1165,82 @@ fn action_command_runs_from_root() {
     );
     assert_eq!(effects, []);
     assert!(session.view(NOW).notice.is_some());
+}
+
+/// Section labels of the current view.
+fn labels(session: &Session) -> Vec<String> {
+    session
+        .view(NOW)
+        .sections
+        .iter()
+        .map(|section| section.label.clone())
+        .collect()
+}
+
+/// Types `query` in root search and presses Enter on the first row.
+fn choose(session: &mut Session, query: &str) {
+    session.reset(NOW);
+    session.set_query(query, NOW);
+    session.select(0);
+    session.enter(NOW);
+}
+
+#[test]
+fn learned_prefix_favours_the_choice() {
+    let mut session = with_root_apps(vec![app("Safari"), app("Slack")]);
+    session.set_query("s", NOW);
+    assert_eq!(titles(&session.view(NOW))[0], "Search");
+    for _ in 0..3 {
+        choose(&mut session, "saf");
+    }
+    session.reset(NOW);
+    session.set_query("s", NOW);
+    let view = session.view(NOW);
+    assert_eq!(view.sections[0].label, "Results");
+    assert_eq!(titles(&view)[0], "Safari");
+}
+
+#[test]
+fn a_much_better_match_beats_a_weak_learned_choice() {
+    let mut session = with_root_apps(vec![app("Clock")]);
+    choose(&mut session, "c");
+    session.reset(NOW);
+    session.set_query("clo", NOW);
+    assert_eq!(titles(&session.view(NOW))[0], "Clock");
+}
+
+#[test]
+fn frequently_used_comes_first_with_an_empty_query() {
+    let mut session = with_root_apps(vec![app("Safari"), app("Zed")]);
+    assert_eq!(labels(&session), ["Commands"]);
+    for _ in 0..5 {
+        choose(&mut session, "safari");
+    }
+    choose(&mut session, "plarea");
+    session.reset(NOW);
+    assert_eq!(labels(&session), ["Frequently used", "Commands"]);
+    let view = session.view(NOW);
+    assert_eq!(view.sections[0].rows.len(), 2);
+    assert_eq!(
+        titles(&view),
+        [
+            "Safari",
+            "Plarea repos",
+            "Clipboard history",
+            "Reload environment",
+            "Search"
+        ]
+    );
+    assert_eq!(view.total, 4);
+}
+
+#[test]
+fn kind_order_keeps_sections() {
+    let mut session = load_root_apps(kind_session(), vec![app("Clock")]);
+    choose(&mut session, "clock");
+    session.reset(NOW);
+    assert_eq!(labels(&session), ["Commands"]);
+    session.set_query("cl", NOW);
+    assert_eq!(labels(&session), ["Commands", "Applications"]);
+    assert_eq!(titles(&session.view(NOW)), ["Clipboard history", "Clock"]);
 }

@@ -4,7 +4,7 @@ use serde::Serialize;
 
 use super::session::{FrameKind, RootEntry, Session};
 use super::{SourceState, VIEW_ROWS};
-use crate::config::{Command, EscapeMode, KeyChord, Quicklink, Source};
+use crate::config::{Command, EscapeMode, KeyChord, Quicklink, RootOrder, Source};
 use crate::item::Icon;
 
 /// Everything the launcher shows for the top frame.
@@ -169,6 +169,36 @@ fn item_row(item: &crate::item::Item, ranked: &crate::ranking::Ranked) -> Row {
     }
 }
 
+impl Session {
+    /// The section label of each of the first `count` root rows.
+    fn root_labels(&self, count: usize, now: u64) -> Vec<&'static str> {
+        let frame = &self.stack[0];
+        let ranked = frame.ranked.iter().take(count);
+        match self.config.root_order {
+            RootOrder::Kind => ranked
+                .map(|ranked| match self.root_entry(ranked.index) {
+                    Some(RootEntry::Quicklink(..)) => "Quick links",
+                    Some(RootEntry::App(_)) => "Applications",
+                    _ => "Commands",
+                })
+                .collect(),
+            RootOrder::Use if frame.query.trim().is_empty() => {
+                let frequent = self.frequent_root(now).len();
+                (0..ranked.len())
+                    .map(|row| {
+                        if row < frequent {
+                            "Frequently used"
+                        } else {
+                            "Commands"
+                        }
+                    })
+                    .collect()
+            }
+            RootOrder::Use => ranked.map(|_| "Results").collect(),
+        }
+    }
+}
+
 /// Root search's rows grouped into sections: consecutive rows with the
 /// same label (`Commands`, `Quick links`, `Applications`) share one.
 fn root_sections(rows: Vec<Row>, labels: &[&str]) -> Vec<Section> {
@@ -311,17 +341,8 @@ impl Session {
         let sections = if rows.is_empty() {
             Vec::new()
         } else if at_root {
-            let kinds: Vec<&str> = frame
-                .ranked
-                .iter()
-                .take(rows.len())
-                .map(|ranked| match self.root_entry(ranked.index) {
-                    Some(RootEntry::Quicklink(..)) => "Quick links",
-                    Some(RootEntry::App(_)) => "Applications",
-                    _ => "Commands",
-                })
-                .collect();
-            root_sections(rows, &kinds)
+            let labels = self.root_labels(rows.len(), now);
+            root_sections(rows, &labels)
         } else {
             vec![Section {
                 label: section_label.to_owned(),

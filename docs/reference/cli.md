@@ -33,7 +33,7 @@ valet source builtin:clipboard | jq -c 'select(.data.pinned)'
 
 | Path | Contents |
 | --- | --- |
-| `$XDG_DATA_HOME/valet/frecency.json` (default `~/.local/share/valet`) | How often and how recently you chose each item, per command |
+| `$XDG_DATA_HOME/valet/frecency.json` (default `~/.local/share/valet`) | How often and how recently you chose each item, per command, and what you chose after typing each root search query |
 | `$XDG_DATA_HOME/valet/clipboard.sqlite` | Clipboard history (text only), recorded while the launcher runs |
 | `$XDG_CACHE_HOME/valet/sources/` (default `~/.cache/valet`) | Cached source results for sources with `cache` |
 | `$XDG_CACHE_HOME/valet/plugins/<command>/` | `VALET_CACHE_DIR` for plugins |
