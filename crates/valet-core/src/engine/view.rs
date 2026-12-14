@@ -1,0 +1,441 @@
+//! The serializable snapshot the launcher renders (`engine` spec, View).
+
+use serde::Serialize;
+
+use super::session::{FrameKind, Session};
+use super::{SourceState, VIEW_ROWS};
+use crate::config::{Command, KeyChord, Source};
+use crate::item::Icon;
+
+/// Everything the launcher shows for the top frame.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct View {
+    /// Breadcrumb chips; empty at the root list.
+    pub crumbs: Vec<String>,
+    /// The query.
+    pub query: String,
+    /// Placeholder for an empty query.
+    pub placeholder: String,
+    /// The Escape hint: `esc` or `esc back`.
+    pub escape: String,
+    /// Row sections.
+    pub sections: Vec<Section>,
+    /// Index of the selected row across all sections.
+    pub selected: Option<usize>,
+    /// Results matching the query.
+    pub matched: usize,
+    /// All results.
+    pub total: usize,
+    /// The source's state.
+    pub state: SourceState,
+    /// Whether to show the activity bar.
+    pub busy: bool,
+    /// Footer status parts, left to right.
+    pub status: Vec<StatusPart>,
+    /// What Enter does.
+    pub primary: Option<String>,
+    /// Every action of the frame, in order.
+    pub actions: Vec<PaletteAction>,
+    /// The open action palette.
+    pub palette: Option<PaletteView>,
+    /// A failed source.
+    pub banner: Option<Banner>,
+    /// A message from an action.
+    pub notice: Option<Notice>,
+}
+
+/// A titled group of rows.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Section {
+    /// Its heading.
+    pub label: String,
+    /// Shown faded (cached results after a failure).
+    pub dimmed: bool,
+    /// The rows.
+    pub rows: Vec<Row>,
+}
+
+/// One result.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Row {
+    /// The item or command id.
+    pub id: String,
+    /// The title.
+    pub title: String,
+    /// The subtitle.
+    pub subtitle: Option<String>,
+    /// Matched character positions in the title.
+    pub positions: Vec<usize>,
+    /// A keyword pill.
+    pub keyword: Option<String>,
+    /// Hotkey key caps, e.g. `["⌘", "⇧", "V"]`.
+    pub keys: Vec<String>,
+    /// The icon.
+    pub icon: Option<Icon>,
+}
+
+/// One part of the footer status.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct StatusPart {
+    /// A key cap before the text.
+    pub key: Option<String>,
+    /// The text.
+    pub text: String,
+}
+
+impl StatusPart {
+    fn text(text: impl Into<String>) -> Self {
+        Self {
+            key: None,
+            text: text.into(),
+        }
+    }
+
+    fn keyed(key: &str, text: impl Into<String>) -> Self {
+        Self {
+            key: Some(key.to_owned()),
+            text: text.into(),
+        }
+    }
+}
+
+/// An action as listed in the palette.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PaletteAction {
+    /// Index for [`Session::run_action`].
+    pub index: usize,
+    /// Its name.
+    pub name: String,
+    /// Key caps.
+    pub keys: Vec<String>,
+    /// Whether it opens a new list.
+    pub push: bool,
+    /// Matched positions in the name (palette search).
+    pub positions: Vec<usize>,
+}
+
+/// The open palette.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PaletteView {
+    /// Its search text.
+    pub query: String,
+    /// The selected entry.
+    pub selected: usize,
+    /// Matching actions.
+    pub actions: Vec<PaletteAction>,
+}
+
+/// The error banner.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Banner {
+    /// E.g. `Couldn’t refresh Plarea repos`.
+    pub title: String,
+    /// E.g. `plarea-repos exited with status 1. Showing results cached 2 h ago.`
+    pub message: String,
+    /// The last stderr line.
+    pub detail: Option<String>,
+    /// The kept stderr, for "Open log".
+    pub log: String,
+}
+
+/// How a notice looks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NoticeKind {
+    /// A `notify` message.
+    Info,
+    /// A failed action.
+    Error,
+}
+
+/// A transient message.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Notice {
+    /// How it looks.
+    pub kind: NoticeKind,
+    /// The text.
+    pub message: String,
+}
+
+/// `just now`, `5 min ago`, `2 h ago`, `3 d ago`.
+#[must_use]
+pub fn ago(now: u64, then: u64) -> String {
+    let seconds = now.saturating_sub(then);
+    match seconds {
+        0..60 => "just now".to_owned(),
+        60..3_600 => format!("{} min ago", seconds / 60),
+        3_600..86_400 => format!("{} h ago", seconds / 3_600),
+        _ => format!("{} d ago", seconds / 86_400),
+    }
+}
+
+fn command_subtitle(command: &Command) -> String {
+    match &command.source {
+        Source::Builtin(name) => format!("builtin:{name}"),
+        Source::Exec(exec) => exec.id.clone().unwrap_or_else(|| {
+            exec.argv
+                .first()
+                .map_or_else(String::new, |program| program.as_str().to_owned())
+        }),
+    }
+}
+
+fn plural(count: usize, noun: &str) -> String {
+    if count == 1 {
+        format!("1 {noun}")
+    } else {
+        format!("{count} {noun}s")
+    }
+}
+
+impl Session {
+    /// The snapshot of the top frame at `now` (Unix seconds).
+    #[must_use]
+    pub fn view(&self, now: u64) -> View {
+        let frame = self.top();
+        let depth = self.stack.len();
+        let at_root = matches!(frame.kind, FrameKind::Root);
+        let rows = self.rows();
+        let label = frame.kind.label().unwrap_or_default().to_owned();
+        let cached_failure = matches!(
+            frame.state,
+            SourceState::Failed {
+                cached_at: Some(_),
+                ..
+            }
+        );
+        let section_label = if at_root {
+            "Commands"
+        } else if cached_failure {
+            "Cached results"
+        } else {
+            "Results"
+        };
+        let selected = (!rows.is_empty()).then_some(frame.selected);
+        let sections = if rows.is_empty() {
+            Vec::new()
+        } else {
+            vec![Section {
+                label: section_label.to_owned(),
+                dimmed: cached_failure,
+                rows,
+            }]
+        };
+        let total = if at_root {
+            self.config.commands.len()
+        } else {
+            frame.items.len()
+        };
+        let placeholder = if at_root {
+            "Search commands and apps…".to_owned()
+        } else if depth <= 2 {
+            format!("Search {label}")
+        } else {
+            format!("Filter {}", label.to_lowercase())
+        };
+        let actions = self.palette_entries("");
+        View {
+            crumbs: frame.crumbs.clone(),
+            query: frame.query.clone(),
+            placeholder,
+            escape: if depth > 2 { "esc back" } else { "esc" }.to_owned(),
+            sections,
+            selected,
+            matched: frame.ranked.len(),
+            total,
+            state: frame.state.clone(),
+            busy: matches!(
+                frame.state,
+                SourceState::Loading | SourceState::Streaming | SourceState::Refreshing { .. }
+            ),
+            status: self.status(now),
+            primary: self.primary(),
+            palette: self.palette.as_ref().map(|palette| PaletteView {
+                query: palette.query.clone(),
+                selected: palette.selected,
+                actions: self.palette_entries(&palette.query),
+            }),
+            actions,
+            banner: self.banner(now),
+            notice: self.notice.clone(),
+        }
+    }
+
+    fn rows(&self) -> Vec<Row> {
+        let frame = self.top();
+        let limit = VIEW_ROWS.max(frame.selected + 1);
+        let at_root = matches!(frame.kind, FrameKind::Root);
+        frame
+            .ranked
+            .iter()
+            .take(limit)
+            .filter_map(|ranked| {
+                if at_root {
+                    let command = self.config.commands.get(ranked.index)?;
+                    Some(Row {
+                        id: command.id.clone(),
+                        title: command.name.clone(),
+                        subtitle: Some(command_subtitle(command)),
+                        positions: ranked.positions.clone(),
+                        keyword: command.keyword.clone(),
+                        keys: command
+                            .hotkey
+                            .as_ref()
+                            .map_or_else(Vec::new, KeyChord::symbols),
+                        icon: command.icon.clone(),
+                    })
+                } else {
+                    let item = frame.items.get(ranked.index)?;
+                    Some(Row {
+                        id: item.id.as_str().to_owned(),
+                        title: item.title.clone(),
+                        subtitle: item.subtitle.clone(),
+                        positions: ranked.positions.clone(),
+                        keyword: None,
+                        keys: Vec::new(),
+                        icon: item.icon.clone(),
+                    })
+                }
+            })
+            .collect()
+    }
+
+    fn palette_entries(&self, query: &str) -> Vec<PaletteAction> {
+        let actions = self.actions();
+        self.palette_actions(query)
+            .into_iter()
+            .filter_map(|(index, positions)| {
+                let action = actions.get(index)?;
+                Some(PaletteAction {
+                    index,
+                    name: action.name.clone(),
+                    keys: action.keys.first().map_or_else(Vec::new, KeyChord::symbols),
+                    push: matches!(action.kind, crate::config::ActionKind::Push { .. }),
+                    positions,
+                })
+            })
+            .collect()
+    }
+
+    fn primary(&self) -> Option<String> {
+        let frame = self.top();
+        if matches!(frame.kind, FrameKind::Root) {
+            return (!frame.ranked.is_empty()).then(|| "Open command".to_owned());
+        }
+        let enter = crate::config::KeyChord::enter();
+        self.actions()
+            .iter()
+            .find(|action| action.keys.contains(&enter))
+            .map(|action| action.name.clone())
+    }
+
+    fn status(&self, now: u64) -> Vec<StatusPart> {
+        let frame = self.top();
+        if matches!(frame.kind, FrameKind::Root) {
+            if !frame.query.is_empty()
+                && let Some(ranked) = frame.ranked.get(frame.selected)
+                && let Some(command) = self.config.commands.get(ranked.index)
+            {
+                return vec![StatusPart::keyed(
+                    "⇥",
+                    format!("Search in {}", command.name),
+                )];
+            }
+            let file = self.config.files.first().map_or_else(
+                || "no configuration".to_owned(),
+                |path| {
+                    path.file_name()
+                        .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
+                },
+            );
+            return vec![
+                StatusPart::text(file),
+                StatusPart::text(plural(self.config.commands.len(), "command")),
+            ];
+        }
+        let mut parts = Vec::new();
+        if self.stack.len() > 2 {
+            let back = &frame.crumbs[frame.crumbs.len().saturating_sub(2)];
+            parts.push(StatusPart::keyed("esc", format!("Back to {back}")));
+        } else {
+            parts.push(StatusPart::text(frame.kind.label().unwrap_or_default()));
+        }
+        let (matched, total) = (frame.ranked.len(), frame.items.len());
+        match &frame.state {
+            SourceState::Loading => parts.push(StatusPart::text("Loading…")),
+            SourceState::Streaming => {
+                parts.push(StatusPart::text(plural(total, "item")));
+                parts.push(StatusPart::text("Loading…"));
+            }
+            SourceState::Refreshing { .. } => {
+                parts.push(StatusPart::text(count(&frame.query, matched, total)));
+                parts.push(StatusPart::text("Refreshing…"));
+            }
+            SourceState::Failed {
+                cached_at: Some(_), ..
+            } => {
+                parts.push(StatusPart::text(format!("{total} cached")));
+                parts.push(StatusPart::text("Refresh failed"));
+            }
+            SourceState::Failed { .. } => parts.push(StatusPart::text("Failed")),
+            SourceState::Ready { cached_at } => {
+                parts.push(StatusPart::text(count(&frame.query, matched, total)));
+                if let Some(cached_at) = cached_at {
+                    parts.push(StatusPart::text(format!("cached {}", ago(now, *cached_at))));
+                }
+            }
+            SourceState::Idle => parts.push(StatusPart::text(count(&frame.query, matched, total))),
+        }
+        parts
+    }
+
+    fn banner(&self, now: u64) -> Option<Banner> {
+        let frame = self.top();
+        let SourceState::Failed { failure, cached_at } = &frame.state else {
+            return None;
+        };
+        let label = frame.kind.label().unwrap_or_default();
+        let (title, message) = match cached_at {
+            Some(cached_at) => (
+                format!("Couldn’t refresh {label}"),
+                format!(
+                    "{}. Showing results cached {}.",
+                    failure.summary,
+                    ago(now, *cached_at)
+                ),
+            ),
+            None => (
+                format!("Couldn’t load {label}"),
+                format!("{}.", failure.summary),
+            ),
+        };
+        Some(Banner {
+            title,
+            message,
+            detail: failure.last_stderr_line().map(str::to_owned),
+            log: failure.stderr.clone(),
+        })
+    }
+}
+
+fn count(query: &str, matched: usize, total: usize) -> String {
+    if query.is_empty() {
+        plural(total, "item")
+    } else {
+        format!("{matched} of {total}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ago;
+
+    #[test]
+    fn ages() {
+        assert_eq!(ago(100, 100), "just now");
+        assert_eq!(ago(400, 100), "5 min ago");
+        assert_eq!(ago(7_300, 100), "2 h ago");
+        assert_eq!(ago(3 * 86_400, 0), "3 d ago");
+        assert_eq!(ago(0, 100), "just now");
+    }
+}

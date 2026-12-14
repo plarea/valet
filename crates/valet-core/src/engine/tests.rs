@@ -1,0 +1,801 @@
+//! Scenario tests for the `engine` spec.
+
+use std::fs;
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde_json::json;
+use tempfile::TempDir;
+use tokio::sync::mpsc;
+
+use super::*;
+use crate::cache::{Cache, Cached};
+use crate::config::{self, Config, KeyChord};
+use crate::frecency::Frecency;
+use crate::item::{Item, ItemId};
+use crate::protocol::Env;
+
+const NOW: u64 = 1_800_000_000;
+
+const CONFIG: &str = r#"
+[[command]]
+id = "clipboard"
+name = "Clipboard history"
+hotkey = "cmd+shift+v"
+source = "builtin:clipboard"
+actions = [{ run = "builtin:clipboard.set" }]
+
+[[command]]
+id = "repos"
+name = "Plarea repos"
+keyword = "gh"
+source = { exec = ["plarea-repos"], cache = "1h" }
+actions = [
+    { key = "enter", name = "Open in browser", run = "builtin:open", with = "{{data.url}}" },
+    { key = "cmd+c", name = "Copy SSH clone URL", run = "builtin:copy", with = "{{data.sshUrl}}" },
+    { key = "cmd+p", name = "Pull requests", push = "repo-prs", args = { repo = "plarea/{{title}}" } },
+    { key = "cmd+s", name = "Share", exec = ["share", "{{id}}"] },
+]
+
+[[command]]
+id = "env"
+name = "Reload environment"
+source = "builtin:apps"
+actions = [{ run = "builtin:reload-environment" }]
+
+[[source]]
+id = "repo-prs"
+name = "Pull requests"
+exec = ["gh", "pr", "list", "-R", "{{args.repo}}"]
+
+[[command]]
+id = "search"
+name = "Search"
+source = { exec = ["search", "{{query}}"], query = true }
+actions = [{ run = "builtin:open" }]
+"#;
+
+fn load(text: &str) -> Arc<Config> {
+    let dir = TempDir::new().unwrap();
+    fs::write(dir.path().join("valet.toml"), text).unwrap();
+    Arc::new(config::load(dir.path()).unwrap_or_else(|problems| panic!("{problems:#?}")))
+}
+
+fn env() -> Env {
+    [("PATH", "/usr/bin:/bin"), ("HOME", "/Users/ada")]
+        .into_iter()
+        .map(|(k, v)| (k.to_owned(), v.to_owned()))
+        .collect()
+}
+
+fn session() -> Session {
+    Session::new(load(CONFIG), env(), Frecency::new(), None, NOW)
+}
+
+fn repo(name: &str) -> Item {
+    let mut item = Item::new(
+        ItemId::new(format!("https://github.com/plarea/{name}")).unwrap(),
+        name,
+    );
+    item.data = Some(
+        json!({"url": format!("https://github.com/plarea/{name}"), "sshUrl": format!("git@github.com:plarea/{name}.git")}),
+    );
+    item
+}
+
+fn repos() -> Vec<Item> {
+    ["valet", "valet-cookbook", "eval-harness", "intervals"]
+        .into_iter()
+        .map(repo)
+        .collect()
+}
+
+fn titles(view: &View) -> Vec<String> {
+    view.sections
+        .iter()
+        .flat_map(|section| section.rows.iter().map(|row| row.title.clone()))
+        .collect()
+}
+
+fn source_run(effects: &[Effect]) -> &SourceRun {
+    effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::RunSource(run) => Some(run),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no RunSource in {effects:#?}"))
+}
+
+fn argv(run: &SourceRun) -> Vec<String> {
+    match &run.kind {
+        SourceRunKind::Exec { invocation, .. } => invocation.argv.clone(),
+        SourceRunKind::Builtin { name, .. } => vec![format!("builtin:{name}")],
+    }
+}
+
+/// Opens `repos` and loads its items.
+fn opened_repos() -> (Session, SourceRun) {
+    let mut session = session();
+    let effects = session.open_command("repos", "", NOW);
+    let run = source_run(&effects).clone();
+    session.handle(
+        Event::Items {
+            frame: run.frame,
+            generation: run.generation,
+            items: repos(),
+        },
+        NOW,
+    );
+    session.handle(
+        Event::SourceDone {
+            frame: run.frame,
+            generation: run.generation,
+            result: Ok(NOW),
+        },
+        NOW,
+    );
+    (session, run)
+}
+
+fn chord(text: &str) -> KeyChord {
+    text.parse().unwrap()
+}
+
+#[test]
+fn root_list() {
+    let session = session();
+    let view = session.view(NOW);
+    assert_eq!(view.sections[0].label, "Commands");
+    assert_eq!(
+        titles(&view),
+        [
+            "Clipboard history",
+            "Plarea repos",
+            "Reload environment",
+            "Search"
+        ]
+    );
+    let rows = &view.sections[0].rows;
+    assert_eq!(rows[0].subtitle.as_deref(), Some("builtin:clipboard"));
+    assert_eq!(rows[0].keys, ["⌘", "⇧", "V"]);
+    assert_eq!(rows[1].subtitle.as_deref(), Some("plarea-repos"));
+    assert_eq!(rows[1].keyword.as_deref(), Some("gh"));
+    assert_eq!(view.selected, Some(0));
+    assert_eq!(view.primary.as_deref(), Some("Open command"));
+    assert_eq!(view.placeholder, "Search commands and apps…");
+    let status: Vec<_> = view.status.iter().map(|part| part.text.as_str()).collect();
+    assert_eq!(status, ["valet.toml", "4 commands"]);
+    assert_eq!(view.state, SourceState::Idle);
+}
+
+#[test]
+fn typing_at_root_highlights_and_hints_tab() {
+    let mut session = session();
+    session.set_query("cl", NOW);
+    let view = session.view(NOW);
+    assert_eq!(titles(&view), ["Clipboard history"]);
+    assert_eq!(view.sections[0].rows[0].positions, [0, 1]);
+    assert_eq!(view.status[0].key.as_deref(), Some("⇥"));
+    assert_eq!(view.status[0].text, "Search in Clipboard history");
+}
+
+#[test]
+fn keyword_shortcut() {
+    let mut session = session();
+    let effects = session.set_query("gh ", NOW);
+    assert_eq!(argv(source_run(&effects)), ["plarea-repos"]);
+    let view = session.view(NOW);
+    assert_eq!(view.crumbs, ["Plarea repos"]);
+    assert_eq!(view.query, "");
+    assert_eq!(view.state, SourceState::Loading);
+    assert!(view.busy);
+    assert_eq!(view.placeholder, "Search Plarea repos");
+}
+
+#[test]
+fn tab_carries_the_query() {
+    let mut session = session();
+    session.set_query("plar", NOW);
+    let effects = session.tab(NOW);
+    assert_eq!(argv(source_run(&effects)), ["plarea-repos"]);
+    let view = session.view(NOW);
+    assert_eq!(view.crumbs, ["Plarea repos"]);
+    assert_eq!(view.query, "plar");
+}
+
+#[test]
+fn results_and_counts() {
+    let (mut session, _) = opened_repos();
+    session.set_query("val", NOW);
+    let view = session.view(NOW);
+    assert_eq!(
+        titles(&view),
+        ["valet", "valet-cookbook", "eval-harness", "intervals"]
+    );
+    assert_eq!((view.matched, view.total), (4, 4));
+    assert_eq!(view.sections[0].rows[0].positions, [0, 1, 2]);
+    assert_eq!(view.primary.as_deref(), Some("Open in browser"));
+    let status: Vec<_> = view.status.iter().map(|part| part.text.as_str()).collect();
+    assert_eq!(status, ["Plarea repos", "4 of 4"]);
+    session.set_query("cook", NOW);
+    assert_eq!(titles(&session.view(NOW)), ["valet-cookbook"]);
+}
+
+#[test]
+fn streaming_state() {
+    let mut session = session();
+    let effects = session.open_command("repos", "", NOW);
+    let run = source_run(&effects).clone();
+    session.handle(
+        Event::Items {
+            frame: run.frame,
+            generation: run.generation,
+            items: vec![repo("valet")],
+        },
+        NOW,
+    );
+    let view = session.view(NOW);
+    assert_eq!(view.state, SourceState::Streaming);
+    assert!(view.busy);
+    assert_eq!(titles(&view), ["valet"]);
+    assert!(!session.settled());
+}
+
+#[test]
+fn query_change_resets_selection() {
+    let (mut session, _) = opened_repos();
+    session.move_selection(2);
+    assert_eq!(session.view(NOW).selected, Some(2));
+    session.move_selection(10);
+    assert_eq!(session.view(NOW).selected, Some(3));
+    session.move_selection(-10);
+    assert_eq!(session.view(NOW).selected, Some(0));
+    session.move_selection(2);
+    session.set_query("v", NOW);
+    assert_eq!(session.view(NOW).selected, Some(0));
+}
+
+#[test]
+fn drill_down_and_back() {
+    let (mut session, _) = opened_repos();
+    session.set_query("valet", NOW);
+    let effects = session.key(&chord("cmd+p"), NOW).unwrap();
+    let run = source_run(&effects);
+    assert_eq!(argv(run), ["gh", "pr", "list", "-R", "plarea/valet"]);
+    let SourceRunKind::Exec { invocation, .. } = &run.kind else {
+        panic!("exec");
+    };
+    assert_eq!(invocation.context.args["repo"], json!("plarea/valet"));
+    let view = session.view(NOW);
+    assert_eq!(view.crumbs, ["Plarea repos", "valet", "Pull requests"]);
+    assert_eq!(view.escape, "esc back");
+    assert_eq!(view.placeholder, "Filter pull requests");
+    assert_eq!(view.status[0].key.as_deref(), Some("esc"));
+    assert_eq!(view.status[0].text, "Back to valet");
+
+    let effects = session.escape(NOW);
+    assert_eq!(effects, [Effect::Cancel { frame: run.frame }]);
+    let view = session.view(NOW);
+    assert_eq!(view.crumbs, ["Plarea repos"]);
+    assert_eq!(view.query, "valet");
+    assert_eq!(session.escape(NOW), []);
+    assert_eq!(session.view(NOW).query, "");
+    assert!(matches!(session.escape(NOW)[..], [Effect::Cancel { .. }]));
+    assert!(session.at_root());
+    assert_eq!(session.escape(NOW), [Effect::Close]);
+}
+
+#[test]
+fn builtin_action_renders_with() {
+    let (mut session, _) = opened_repos();
+    let effects = session.key(&chord("cmd+c"), NOW).unwrap();
+    assert!(effects.contains(&Effect::SaveFrecency));
+    let run = effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::RunAction(run) => Some(run),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(run.name, "Copy SSH clone URL");
+    assert_eq!(
+        run.kind,
+        ActionRunKind::Builtin {
+            name: "copy".into(),
+            with: Some("git@github.com:plarea/valet.git".into())
+        }
+    );
+    assert!(
+        session
+            .frecency()
+            .value("repos", "https://github.com/plarea/valet", NOW)
+            > 0.0
+    );
+    assert!(!session.settled());
+}
+
+#[test]
+fn exec_action_results() {
+    let (mut session, _) = opened_repos();
+    let effects = session.key(&chord("cmd+s"), NOW).unwrap();
+    let run = effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::RunAction(run) => Some(run.clone()),
+            _ => None,
+        })
+        .unwrap();
+    let ActionRunKind::Exec { invocation } = &run.kind else {
+        panic!("exec");
+    };
+    assert_eq!(
+        invocation.argv,
+        ["share", "https://github.com/plarea/valet"]
+    );
+    assert_eq!(run.items, [repo("valet")]);
+
+    let pushed = ActionOutcome {
+        result: crate::protocol::ActionResult::Push(vec![repo("link")]),
+        notifications: vec!["Shared".into()],
+        set_query: None,
+    };
+    let effects = session.handle(
+        Event::ActionDone {
+            frame: run.frame,
+            name: run.name.clone(),
+            result: Ok(pushed),
+        },
+        NOW,
+    );
+    assert_eq!(effects, []);
+    let view = session.view(NOW);
+    assert_eq!(view.crumbs, ["Plarea repos", "Share"]);
+    assert_eq!(titles(&view), ["link"]);
+    assert_eq!(view.notice.unwrap().message, "Shared");
+    assert!(session.settled());
+
+    let effects = session.handle(
+        Event::ActionDone {
+            frame: run.frame,
+            name: run.name,
+            result: Ok(ActionOutcome::close()),
+        },
+        NOW,
+    );
+    assert_eq!(effects, [Effect::Close]);
+}
+
+#[test]
+fn missing_placeholder() {
+    let mut session = session();
+    let effects = session.open_command("repos", "", NOW);
+    let run = source_run(&effects).clone();
+    session.handle(
+        Event::Items {
+            frame: run.frame,
+            generation: run.generation,
+            items: vec![Item::new(ItemId::new("x").unwrap(), "x")],
+        },
+        NOW,
+    );
+    let effects = session.enter(NOW);
+    assert!(
+        !effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::RunAction(_)))
+    );
+    let notice = session.view(NOW).notice.unwrap();
+    assert_eq!(notice.kind, NoticeKind::Error);
+    assert!(notice.message.contains("data.url"), "{}", notice.message);
+}
+
+#[test]
+fn action_failure_is_a_notice() {
+    let (mut session, _) = opened_repos();
+    let effects = session.enter(NOW);
+    let frame = effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::RunAction(run) => Some(run.frame),
+            _ => None,
+        })
+        .unwrap();
+    session.handle(
+        Event::ActionDone {
+            frame,
+            name: "Open in browser".into(),
+            result: Err(Failure {
+                summary: "open exited with status 1".into(),
+                stderr: "boom\n".into(),
+            }),
+        },
+        NOW,
+    );
+    assert_eq!(
+        session.view(NOW).notice.unwrap().message,
+        "Open in browser failed: open exited with status 1\nboom"
+    );
+}
+
+#[test]
+fn reload_environment() {
+    let mut session = session();
+    let effects = session.open_command("env", "", NOW);
+    let run = source_run(&effects).clone();
+    session.handle(
+        Event::Items {
+            frame: run.frame,
+            generation: run.generation,
+            items: vec![Item::new(ItemId::new("x").unwrap(), "x")],
+        },
+        NOW,
+    );
+    let effects = session.enter(NOW);
+    assert_eq!(
+        effects,
+        [
+            Effect::SaveFrecency,
+            Effect::ReloadEnvironment,
+            Effect::Close
+        ]
+    );
+}
+
+#[test]
+fn refresh_failure_over_cache() {
+    let mut session = session();
+    let effects = session.open_command("repos", "", NOW);
+    let run = source_run(&effects).clone();
+    assert!(run.cache.is_some());
+    session.handle(
+        Event::Cached {
+            frame: run.frame,
+            generation: run.generation,
+            cached: Cached {
+                items: repos(),
+                fetched_at: NOW - 2 * 3_600,
+            },
+            fresh: false,
+        },
+        NOW,
+    );
+    let view = session.view(NOW);
+    assert_eq!(
+        view.state,
+        SourceState::Refreshing {
+            cached_at: NOW - 7_200
+        }
+    );
+    let status: Vec<_> = view.status.iter().map(|part| part.text.as_str()).collect();
+    assert_eq!(status, ["Plarea repos", "4 items", "Refreshing…"]);
+
+    session.handle(
+        Event::SourceDone {
+            frame: run.frame,
+            generation: run.generation,
+            result: Err(Failure {
+                summary: "plarea-repos exited with status 1".into(),
+                stderr: "To get started with GitHub CLI, please run:  gh auth login\n\n".into(),
+            }),
+        },
+        NOW,
+    );
+    let view = session.view(NOW);
+    let banner = view.banner.clone().unwrap();
+    assert_eq!(banner.title, "Couldn’t refresh Plarea repos");
+    assert_eq!(
+        banner.message,
+        "plarea-repos exited with status 1. Showing results cached 2 h ago."
+    );
+    assert_eq!(
+        banner.detail.as_deref(),
+        Some("To get started with GitHub CLI, please run:  gh auth login")
+    );
+    assert_eq!(view.sections[0].label, "Cached results");
+    assert!(view.sections[0].dimmed);
+    assert_eq!(titles(&view).len(), 4);
+    let status: Vec<_> = view.status.iter().map(|part| part.text.as_str()).collect();
+    assert_eq!(status, ["Plarea repos", "4 cached", "Refresh failed"]);
+    assert!(session.settled());
+
+    // Retry ignores the fresh-cache check and keeps the cached items visible.
+    let effects = session.retry();
+    let retry = source_run(&effects);
+    assert!(retry.cache.as_ref().unwrap().force);
+    assert_eq!(
+        session.view(NOW).state,
+        SourceState::Refreshing {
+            cached_at: NOW - 7_200
+        }
+    );
+}
+
+#[test]
+fn fresh_cache() {
+    let mut session = session();
+    let effects = session.open_command("repos", "", NOW);
+    let run = source_run(&effects).clone();
+    session.handle(
+        Event::Cached {
+            frame: run.frame,
+            generation: run.generation,
+            cached: Cached {
+                items: repos(),
+                fetched_at: NOW - 60,
+            },
+            fresh: true,
+        },
+        NOW,
+    );
+    let view = session.view(NOW);
+    assert_eq!(
+        view.state,
+        SourceState::Ready {
+            cached_at: Some(NOW - 60)
+        }
+    );
+    assert!(session.settled());
+    assert_eq!(view.status.last().unwrap().text, "cached 1 min ago");
+}
+
+#[test]
+fn query_sources_debounce_and_ignore_stale_runs() {
+    let mut session = session();
+    let first = source_run(&session.open_command("search", "", NOW)).clone();
+    assert_eq!(first.delay, Duration::ZERO);
+    let mut runs = Vec::new();
+    for query in ["r", "ru", "rus"] {
+        runs.push(source_run(&session.set_query(query, NOW)).clone());
+    }
+    assert!(runs.iter().all(|run| run.delay == QUERY_DEBOUNCE));
+    assert_eq!(argv(&runs[2]), ["search", "rus"]);
+    let SourceRunKind::Exec { invocation, .. } = &runs[2].kind else {
+        panic!("exec");
+    };
+    assert_eq!(invocation.context.query.as_deref(), Some("rus"));
+    assert!(runs[0].generation < runs[2].generation);
+
+    // A late result from an earlier run is ignored.
+    session.handle(
+        Event::Items {
+            frame: runs[0].frame,
+            generation: runs[0].generation,
+            items: vec![Item::new(ItemId::new("old").unwrap(), "old")],
+        },
+        NOW,
+    );
+    assert_eq!(titles(&session.view(NOW)), Vec::<String>::new());
+    session.handle(
+        Event::Items {
+            frame: runs[2].frame,
+            generation: runs[2].generation,
+            items: vec![Item::new(ItemId::new("rust").unwrap(), "Rust book")],
+        },
+        NOW,
+    );
+    // Query sources are not filtered again.
+    assert_eq!(titles(&session.view(NOW)), ["Rust book"]);
+}
+
+#[test]
+fn palette() {
+    let (mut session, _) = opened_repos();
+    session.toggle_palette();
+    let view = session.view(NOW);
+    let palette = view.palette.unwrap();
+    let names: Vec<_> = palette.actions.iter().map(|a| a.name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "Open in browser",
+            "Copy SSH clone URL",
+            "Pull requests",
+            "Share"
+        ]
+    );
+    assert_eq!(palette.actions[0].keys, ["↵"]);
+    assert_eq!(palette.actions[1].keys, ["⌘", "C"]);
+    assert!(palette.actions[2].push);
+    session.set_query("pull", NOW);
+    assert_eq!(session.view(NOW).query, "");
+    let effects = session.enter(NOW);
+    assert_eq!(
+        argv(source_run(&effects)),
+        ["gh", "pr", "list", "-R", "plarea/valet"]
+    );
+    assert!(!session.palette_open());
+}
+
+#[test]
+fn view_caps_rows() {
+    let mut session = session();
+    let effects = session.open_command("repos", "", NOW);
+    let run = source_run(&effects).clone();
+    let items: Vec<Item> = (0..500)
+        .map(|i| Item::new(ItemId::new(i.to_string()).unwrap(), format!("item {i}")))
+        .collect();
+    session.handle(
+        Event::Items {
+            frame: run.frame,
+            generation: run.generation,
+            items,
+        },
+        NOW,
+    );
+    let view = session.view(NOW);
+    assert_eq!(view.sections[0].rows.len(), VIEW_ROWS);
+    assert_eq!(view.total, 500);
+    session.select(250);
+    assert_eq!(session.view(NOW).sections[0].rows.len(), 251);
+}
+
+#[test]
+fn frecency_orders_root() {
+    let mut session = session();
+    session.open_command("search", "", NOW);
+    session.escape(NOW);
+    assert_eq!(titles(&session.view(NOW))[0], "Search");
+}
+
+// ----- driver integration --------------------------------------------------
+
+fn now_fixed() -> u64 {
+    NOW
+}
+
+struct Harness {
+    session: Session,
+    driver: Driver,
+    events: mpsc::UnboundedReceiver<Event>,
+    _cache: TempDir,
+}
+
+fn harness(config: &str, cache: Option<TempDir>) -> Harness {
+    let cache = cache.unwrap_or_else(|| TempDir::new().unwrap());
+    let (tx, rx) = mpsc::unbounded_channel();
+    let driver = Driver::new(
+        Arc::new(NoBuiltins),
+        Some(Cache::new(cache.path().to_path_buf())),
+        tx,
+    )
+    .with_clock(now_fixed);
+    Harness {
+        session: Session::new(load(config), env(), Frecency::new(), None, NOW),
+        driver,
+        events: rx,
+        _cache: cache,
+    }
+}
+
+impl Harness {
+    async fn open(&mut self, id: &str) -> Vec<Effect> {
+        let effects = self.session.open_command(id, "", NOW);
+        run_until_settled(
+            &mut self.session,
+            &mut self.driver,
+            &mut self.events,
+            effects,
+            now_fixed,
+        )
+        .await
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn streamed_exec_source() {
+    let mut h = harness(
+        r#"
+[[command]]
+id = "s"
+name = "S"
+source = { exec = ["sh", "-c", "echo '{\"id\":\"a\",\"title\":\"Alpha\"}'; echo '{\"id\":\"b\",\"title\":\"Beta\"}'"] }
+actions = [{ run = "builtin:open" }]
+"#,
+        None,
+    );
+    h.open("s").await;
+    let view = h.session.view(NOW);
+    assert_eq!(titles(&view), ["Alpha", "Beta"]);
+    assert_eq!(view.state, SourceState::Ready { cached_at: None });
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn mapped_source_with_pretty_array() {
+    let mut h = harness(
+        r##"
+[[command]]
+id = "prs"
+name = "PRs"
+source = { exec = ["sh", "-c", "printf '[\\n  {\"number\": 48, \"title\": \"stream\", \"url\": \"u48\"},\\n  {\"number\": 47, \"title\": \"focus\", \"url\": \"u47\"}\\n]\\n'"], item = { id = "{{url}}", title = "#{{number}} {{title}}" } }
+actions = [{ run = "builtin:open", with = "{{data.url}}" }]
+"##,
+        None,
+    );
+    h.open("prs").await;
+    assert_eq!(titles(&h.session.view(NOW)), ["#48 stream", "#47 focus"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn cache_serves_fresh_results_without_running() {
+    let dir = TempDir::new().unwrap();
+    let counter = dir.path().join("runs");
+    let config = format!(
+        r#"
+[[command]]
+id = "c"
+name = "C"
+source = {{ exec = ["sh", "-c", "echo x >> '{}'; echo '{{\"id\":\"a\",\"title\":\"A\"}}'"], cache = "1h" }}
+actions = [{{ run = "builtin:open" }}]
+"#,
+        counter.display()
+    );
+    let cache = TempDir::new().unwrap();
+    let cache_path = cache.path().to_path_buf();
+    let mut h = harness(&config, Some(cache));
+    h.open("c").await;
+    assert_eq!(fs::read_to_string(&counter).unwrap().lines().count(), 1);
+
+    // A new session with the same cache: fresh, so no second run.
+    let (tx, rx) = mpsc::unbounded_channel();
+    let mut second = Harness {
+        session: Session::new(load(&config), env(), Frecency::new(), None, NOW),
+        driver: Driver::new(Arc::new(NoBuiltins), Some(Cache::new(cache_path)), tx)
+            .with_clock(now_fixed),
+        events: rx,
+        _cache: TempDir::new().unwrap(),
+    };
+    second.open("c").await;
+    let view = second.session.view(NOW);
+    assert_eq!(titles(&view), ["A"]);
+    assert_eq!(
+        view.state,
+        SourceState::Ready {
+            cached_at: Some(NOW)
+        }
+    );
+    assert_eq!(fs::read_to_string(&counter).unwrap().lines().count(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn missing_builtin_provider() {
+    let mut h = harness(CONFIG, None);
+    h.open("clipboard").await;
+    let view = h.session.view(NOW);
+    let SourceState::Failed { failure, .. } = &view.state else {
+        panic!("{:?}", view.state);
+    };
+    assert_eq!(failure.summary, "builtin:clipboard is not available yet");
+    assert_eq!(
+        view.banner.unwrap().title,
+        "Couldn’t load Clipboard history"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn exec_action_pushes_items() {
+    let mut h = harness(
+        r#"
+[[command]]
+id = "s"
+name = "S"
+source = { exec = ["sh", "-c", "echo '{\"id\":\"a\",\"title\":\"Alpha\"}'"] }
+actions = [{ name = "Expand", exec = ["sh", "-c", "echo '{\"id\":\"b\",\"title\":\"Child of Alpha\"}'"] }]
+"#,
+        None,
+    );
+    h.open("s").await;
+    let effects = h.session.enter(NOW);
+    let app = run_until_settled(
+        &mut h.session,
+        &mut h.driver,
+        &mut h.events,
+        effects,
+        now_fixed,
+    )
+    .await;
+    assert_eq!(app, [Effect::SaveFrecency]);
+    let view = h.session.view(NOW);
+    assert_eq!(view.crumbs, ["S", "Expand"]);
+    assert_eq!(titles(&view), ["Child of Alpha"]);
+}

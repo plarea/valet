@@ -1,0 +1,922 @@
+//! The launcher's state: navigation stack, queries, selection, actions.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde_json::{Map, Value, json};
+
+use super::view::{Notice, NoticeKind};
+use super::{
+    ActionOutcome, ActionRun, ActionRunKind, CachePolicy, Effect, Event, Failure, FrameId,
+    QUERY_DEBOUNCE, ROOT_NAMESPACE, SourceRequest, SourceRun, SourceRunKind, SourceState,
+};
+use crate::builtins::{self, Kind};
+use crate::cache;
+use crate::config::{Action, ActionKind, Command, Config, KeyChord, Source};
+use crate::frecency::Frecency;
+use crate::item::Item;
+use crate::matcher::fuzzy;
+use crate::protocol::{ActionResult, Context, Env, Invocation};
+use crate::ranking::{Candidate, Ranked, rank};
+use crate::template::Template;
+
+/// One level of the navigation stack.
+#[derive(Debug, Clone)]
+pub(super) struct Frame {
+    pub(super) id: FrameId,
+    pub(super) generation: u64,
+    pub(super) kind: FrameKind,
+    /// Breadcrumbs up to and including this frame.
+    pub(super) crumbs: Vec<String>,
+    pub(super) query: String,
+    pub(super) selected: usize,
+    pub(super) items: Vec<Item>,
+    /// Items of a run that will replace `items` when it succeeds.
+    pub(super) pending: Option<Vec<Item>>,
+    pub(super) ranked: Vec<Ranked>,
+    pub(super) state: SourceState,
+}
+
+/// What a frame lists.
+#[derive(Debug, Clone)]
+#[allow(clippy::large_enum_variant, reason = "a handful of frames per session")]
+pub(super) enum FrameKind {
+    /// The configured commands.
+    Root,
+    /// A source's items.
+    Source {
+        command: String,
+        label: String,
+        source: Source,
+        args: Map<String, Value>,
+    },
+    /// Items an action printed.
+    Items { command: String, label: String },
+}
+
+impl FrameKind {
+    pub(super) fn command(&self) -> Option<&str> {
+        match self {
+            Self::Root => None,
+            Self::Source { command, .. } | Self::Items { command, .. } => Some(command),
+        }
+    }
+
+    pub(super) fn label(&self) -> Option<&str> {
+        match self {
+            Self::Root => None,
+            Self::Source { label, .. } | Self::Items { label, .. } => Some(label),
+        }
+    }
+
+    fn is_query_source(&self) -> bool {
+        matches!(self, Self::Source { source: Source::Exec(exec), .. } if exec.query)
+    }
+}
+
+/// The action palette (`cmd+k`).
+#[derive(Debug, Clone, Default)]
+pub(super) struct Palette {
+    pub(super) query: String,
+    pub(super) selected: usize,
+}
+
+/// A launcher session.
+#[derive(Debug, Clone)]
+pub struct Session {
+    pub(super) config: Arc<Config>,
+    env: Env,
+    plugin_cache: Option<PathBuf>,
+    frecency: Frecency,
+    pub(super) stack: Vec<Frame>,
+    next_id: FrameId,
+    pub(super) palette: Option<Palette>,
+    pub(super) notice: Option<Notice>,
+    actions_in_flight: usize,
+}
+
+impl Session {
+    /// A session at the root list. `plugin_cache` is the directory under
+    /// which each command gets its `VALET_CACHE_DIR`.
+    #[must_use]
+    pub fn new(
+        config: Arc<Config>,
+        env: Env,
+        frecency: Frecency,
+        plugin_cache: Option<PathBuf>,
+        now: u64,
+    ) -> Self {
+        let mut session = Self {
+            config,
+            env,
+            plugin_cache,
+            frecency,
+            stack: Vec::new(),
+            next_id: 0,
+            palette: None,
+            notice: None,
+            actions_in_flight: 0,
+        };
+        let root = session.new_frame(FrameKind::Root, Vec::new(), String::new());
+        session.stack.push(root);
+        session.rerank(now);
+        session
+    }
+
+    /// Recorded uses, for saving after [`Effect::SaveFrecency`].
+    #[must_use]
+    pub fn frecency(&self) -> &Frecency {
+        &self.frecency
+    }
+
+    /// Replaces the plugin environment (after reloading it).
+    pub fn set_env(&mut self, env: Env) {
+        self.env = env;
+    }
+
+    /// The configuration.
+    #[must_use]
+    pub fn config(&self) -> &Config {
+        &self.config
+    }
+
+    /// Whether no source or action is running.
+    #[must_use]
+    pub fn settled(&self) -> bool {
+        self.actions_in_flight == 0
+            && self.stack.iter().all(|frame| {
+                !matches!(
+                    frame.state,
+                    SourceState::Loading | SourceState::Streaming | SourceState::Refreshing { .. }
+                )
+            })
+    }
+
+    /// Whether the top frame is the root list.
+    #[must_use]
+    pub fn at_root(&self) -> bool {
+        self.stack.len() == 1
+    }
+
+    fn new_frame(&mut self, kind: FrameKind, crumbs: Vec<String>, query: String) -> Frame {
+        self.next_id += 1;
+        Frame {
+            id: self.next_id,
+            generation: 0,
+            kind,
+            crumbs,
+            query,
+            selected: 0,
+            items: Vec::new(),
+            pending: None,
+            ranked: Vec::new(),
+            state: SourceState::Idle,
+        }
+    }
+
+    pub(super) fn top(&self) -> &Frame {
+        self.stack.last().expect("the root frame is never popped")
+    }
+
+    fn top_mut(&mut self) -> &mut Frame {
+        self.stack
+            .last_mut()
+            .expect("the root frame is never popped")
+    }
+
+    fn frame_mut(&mut self, id: FrameId, generation: u64) -> Option<&mut Frame> {
+        self.stack
+            .iter_mut()
+            .find(|frame| frame.id == id && frame.generation == generation)
+    }
+
+    // ----- ranking -------------------------------------------------------
+
+    /// Re-ranks the top frame for its query.
+    fn rerank(&mut self, now: u64) {
+        let index = self.stack.len() - 1;
+        self.rerank_frame(index, now);
+    }
+
+    fn rerank_frame(&mut self, index: usize, now: u64) {
+        let frame = &self.stack[index];
+        let ranked = match &frame.kind {
+            FrameKind::Root => {
+                let keywords: Vec<Vec<String>> = self
+                    .config
+                    .commands
+                    .iter()
+                    .map(|command| command.keyword.iter().cloned().collect())
+                    .collect();
+                let candidates: Vec<Candidate<'_>> = self
+                    .config
+                    .commands
+                    .iter()
+                    .zip(&keywords)
+                    .map(|(command, keywords)| Candidate {
+                        title: &command.name,
+                        keywords,
+                        frecency: self.frecency.value(ROOT_NAMESPACE, &command.id, now),
+                    })
+                    .collect();
+                rank(&candidates, &frame.query)
+            }
+            kind if kind.is_query_source() => frame
+                .items
+                .iter()
+                .enumerate()
+                .map(|(index, item)| Ranked {
+                    index,
+                    positions: fuzzy(&frame.query, &item.title)
+                        .map_or_else(Vec::new, |found| found.positions),
+                    score: 0.0,
+                })
+                .collect(),
+            kind => {
+                let command = kind.command().unwrap_or_default();
+                let candidates: Vec<Candidate<'_>> = frame
+                    .items
+                    .iter()
+                    .map(|item| Candidate {
+                        title: &item.title,
+                        keywords: &item.keywords,
+                        frecency: self.frecency.value(command, item.id.as_str(), now),
+                    })
+                    .collect();
+                rank(&candidates, &frame.query)
+            }
+        };
+        let frame = &mut self.stack[index];
+        frame.ranked = ranked;
+        frame.selected = frame.selected.min(frame.ranked.len().saturating_sub(1));
+    }
+
+    /// The selected item of the top frame (not for the root list).
+    #[must_use]
+    pub fn selected_item(&self) -> Option<&Item> {
+        let frame = self.top();
+        if matches!(frame.kind, FrameKind::Root) {
+            return None;
+        }
+        let ranked = frame.ranked.get(frame.selected)?;
+        frame.items.get(ranked.index)
+    }
+
+    fn selected_command(&self) -> Option<&Command> {
+        let frame = self.top();
+        if !matches!(frame.kind, FrameKind::Root) {
+            return None;
+        }
+        let ranked = frame.ranked.get(frame.selected)?;
+        self.config.commands.get(ranked.index)
+    }
+
+    // ----- input ---------------------------------------------------------
+
+    /// Sets the query of the top frame (or of the palette when it is open).
+    pub fn set_query(&mut self, query: &str, now: u64) -> Vec<Effect> {
+        if let Some(palette) = &mut self.palette {
+            query.clone_into(&mut palette.query);
+            palette.selected = 0;
+            return Vec::new();
+        }
+        self.notice = None;
+        if self.at_root()
+            && let Some(keyword) = query.strip_suffix(' ')
+            && let Some(command) = self
+                .config
+                .commands
+                .iter()
+                .find(|command| command.keyword.as_deref() == Some(keyword))
+        {
+            let id = command.id.clone();
+            self.top_mut().query.clear();
+            return self.open_command(&id, "", now);
+        }
+        let frame = self.top_mut();
+        if frame.query == query {
+            return Vec::new();
+        }
+        query.clone_into(&mut frame.query);
+        frame.selected = 0;
+        if frame.kind.is_query_source() {
+            let index = self.stack.len() - 1;
+            return self.start_source(index, QUERY_DEBOUNCE, false);
+        }
+        self.rerank(now);
+        Vec::new()
+    }
+
+    /// Moves the selection by `delta` rows, stopping at either end.
+    pub fn move_selection(&mut self, delta: isize) {
+        if let Some(palette) = &mut self.palette {
+            let count = palette_count(&self.config, &self.stack, palette);
+            palette.selected = step(palette.selected, delta, count);
+            return;
+        }
+        let frame = self.top_mut();
+        frame.selected = step(frame.selected, delta, frame.ranked.len());
+    }
+
+    /// Selects row `index`, clamped.
+    pub fn select(&mut self, index: usize) {
+        let frame = self.top_mut();
+        frame.selected = index.min(frame.ranked.len().saturating_sub(1));
+    }
+
+    /// Enter: open the selected command, or run the Enter action (or the
+    /// palette's selected action).
+    pub fn enter(&mut self, now: u64) -> Vec<Effect> {
+        if let Some(palette) = self.palette.clone() {
+            let index = self
+                .palette_actions(&palette.query)
+                .get(palette.selected)
+                .map(|(index, _)| *index);
+            return index.map_or_else(Vec::new, |index| self.run_action(index, now));
+        }
+        if self.at_root() {
+            let query = String::new();
+            return self.open_selected_command(&query, now);
+        }
+        let enter = KeyChord::enter();
+        self.key(&enter, now).unwrap_or_default()
+    }
+
+    /// Tab at the root list: open the selected command with the query.
+    pub fn tab(&mut self, now: u64) -> Vec<Effect> {
+        if !self.at_root() || self.palette.is_some() {
+            return Vec::new();
+        }
+        let query = self.top().query.clone();
+        self.open_selected_command(&query, now)
+    }
+
+    fn open_selected_command(&mut self, query: &str, now: u64) -> Vec<Effect> {
+        let Some(id) = self.selected_command().map(|command| command.id.clone()) else {
+            return Vec::new();
+        };
+        self.top_mut().query.clear();
+        self.open_command(&id, query, now)
+    }
+
+    /// Runs the action bound to `key`, if the top frame has one.
+    pub fn key(&mut self, key: &KeyChord, now: u64) -> Option<Vec<Effect>> {
+        let index = self
+            .actions()
+            .iter()
+            .position(|action| action.keys.contains(key))?;
+        Some(self.run_action(index, now))
+    }
+
+    /// Escape: close the palette, clear the query, go back, or close.
+    ///
+    /// # Panics
+    ///
+    /// Never: the root frame is not popped.
+    pub fn escape(&mut self, now: u64) -> Vec<Effect> {
+        if self.palette.take().is_some() {
+            return Vec::new();
+        }
+        self.notice = None;
+        if !self.top().query.is_empty() {
+            return self.set_query("", now);
+        }
+        if self.at_root() {
+            return vec![Effect::Close];
+        }
+        let frame = self.stack.pop().expect("not at root");
+        // Frecency may have changed while the frame was open.
+        self.rerank(now);
+        vec![Effect::Cancel { frame: frame.id }]
+    }
+
+    /// Reruns the top frame's source, ignoring a fresh cache (`cmd+r`).
+    pub fn retry(&mut self) -> Vec<Effect> {
+        if !matches!(self.top().kind, FrameKind::Source { .. }) {
+            return Vec::new();
+        }
+        self.notice = None;
+        let index = self.stack.len() - 1;
+        self.start_source(index, Duration::ZERO, true)
+    }
+
+    /// Opens or closes the action palette.
+    pub fn toggle_palette(&mut self) {
+        if self.palette.take().is_none() && !self.actions().is_empty() {
+            self.palette = Some(Palette::default());
+        }
+    }
+
+    /// Whether the palette is open.
+    #[must_use]
+    pub fn palette_open(&self) -> bool {
+        self.palette.is_some()
+    }
+
+    // ----- commands and sources -------------------------------------------
+
+    /// Opens command `id` with `query`, as from the root list or its
+    /// hotkey. Unknown ids do nothing.
+    pub fn open_command(&mut self, id: &str, query: &str, now: u64) -> Vec<Effect> {
+        let config = Arc::clone(&self.config);
+        let Some(command) = config.command(id) else {
+            return Vec::new();
+        };
+        self.palette = None;
+        self.notice = None;
+        self.frecency.record(ROOT_NAMESPACE, id, now);
+        // Opening from a hotkey starts over from the root.
+        self.stack.truncate(1);
+        let kind = FrameKind::Source {
+            command: command.id.clone(),
+            label: command.name.clone(),
+            source: command.source.clone(),
+            args: command.args.clone(),
+        };
+        let frame = self.new_frame(kind, vec![command.name.clone()], query.to_owned());
+        self.stack.push(frame);
+        let index = self.stack.len() - 1;
+        let mut effects = vec![Effect::SaveFrecency];
+        effects.extend(self.start_source(index, Duration::ZERO, false));
+        self.rerank(now);
+        effects
+    }
+
+    /// Starts (or restarts) the source of frame `index`.
+    fn start_source(&mut self, index: usize, delay: Duration, force: bool) -> Vec<Effect> {
+        let env = self.env.clone();
+        let plugin_cache = self.plugin_cache.clone();
+        let frame = &mut self.stack[index];
+        let FrameKind::Source {
+            command,
+            source,
+            args,
+            ..
+        } = frame.kind.clone()
+        else {
+            return Vec::new();
+        };
+        frame.generation += 1;
+        let query_source = frame.kind.is_query_source();
+        let query = frame.query.clone();
+        let run = build_source_run(&SourceInputs {
+            frame: frame.id,
+            generation: frame.generation,
+            command: &command,
+            source: &source,
+            args: &args,
+            query: query_source.then_some(query.as_str()),
+            env: &env,
+            plugin_cache: plugin_cache.as_ref(),
+            delay,
+            force,
+        });
+        match run {
+            Ok(run) => {
+                if frame.items.is_empty() {
+                    frame.pending = None;
+                    frame.state = SourceState::Loading;
+                } else {
+                    frame.pending = Some(Vec::new());
+                    frame.state = match frame.state {
+                        SourceState::Ready {
+                            cached_at: Some(cached_at),
+                        }
+                        | SourceState::Refreshing { cached_at }
+                        | SourceState::Failed {
+                            cached_at: Some(cached_at),
+                            ..
+                        } => SourceState::Refreshing { cached_at },
+                        _ => SourceState::Loading,
+                    };
+                }
+                vec![Effect::RunSource(run)]
+            }
+            Err(failure) => {
+                frame.state = SourceState::Failed {
+                    failure,
+                    cached_at: None,
+                };
+                Vec::new()
+            }
+        }
+    }
+
+    // ----- events ----------------------------------------------------------
+
+    /// Applies an event from the driver.
+    pub fn handle(&mut self, event: Event, now: u64) -> Vec<Effect> {
+        match event {
+            Event::Cached {
+                frame,
+                generation,
+                cached,
+                fresh,
+            } => {
+                if let Some(target) = self.frame_mut(frame, generation) {
+                    target.items = cached.items;
+                    target.pending = (!fresh).then(Vec::new);
+                    target.state = if fresh {
+                        SourceState::Ready {
+                            cached_at: Some(cached.fetched_at),
+                        }
+                    } else {
+                        SourceState::Refreshing {
+                            cached_at: cached.fetched_at,
+                        }
+                    };
+                    self.rerank_id(frame, now);
+                }
+                Vec::new()
+            }
+            Event::Items {
+                frame,
+                generation,
+                items,
+            } => {
+                if let Some(target) = self.frame_mut(frame, generation) {
+                    let query_source = target.kind.is_query_source();
+                    if let Some(pending) = &mut target.pending {
+                        pending.extend(items);
+                        if query_source {
+                            target.items.clone_from(pending);
+                        }
+                    } else {
+                        target.items.extend(items);
+                    }
+                    if target.state == SourceState::Loading {
+                        target.state = SourceState::Streaming;
+                    }
+                    self.rerank_id(frame, now);
+                }
+                Vec::new()
+            }
+            Event::SourceDone {
+                frame,
+                generation,
+                result,
+            } => {
+                if let Some(target) = self.frame_mut(frame, generation) {
+                    finish_source(target, result);
+                    self.rerank_id(frame, now);
+                }
+                Vec::new()
+            }
+            Event::ActionDone {
+                frame,
+                name,
+                result,
+            } => self.action_done(frame, &name, result, now),
+        }
+    }
+
+    fn rerank_id(&mut self, id: FrameId, now: u64) {
+        if let Some(index) = self.stack.iter().position(|frame| frame.id == id) {
+            self.rerank_frame(index, now);
+        }
+    }
+
+    // ----- actions ----------------------------------------------------------
+
+    /// The actions of the top frame's command; empty at the root list.
+    #[must_use]
+    pub fn actions(&self) -> &[Action] {
+        self.top()
+            .kind
+            .command()
+            .and_then(|id| self.config.command(id))
+            .map_or(&[], |command| command.actions.as_slice())
+    }
+
+    /// Palette actions matching `query`: (index into [`Self::actions`], positions).
+    pub(super) fn palette_actions(&self, query: &str) -> Vec<(usize, Vec<usize>)> {
+        palette_matches(self.actions(), query)
+    }
+
+    /// Runs action `index` of the top frame on the selected item.
+    pub fn run_action(&mut self, index: usize, now: u64) -> Vec<Effect> {
+        self.palette = None;
+        let Some(action) = self.actions().get(index).cloned() else {
+            return Vec::new();
+        };
+        let Some(item) = self.selected_item().cloned() else {
+            return Vec::new();
+        };
+        let command = self.top().kind.command().unwrap_or_default().to_owned();
+        self.frecency.record(&command, item.id.as_str(), now);
+        let mut effects = vec![Effect::SaveFrecency];
+        let context = serde_json::to_value(&item).unwrap_or(Value::Null);
+        match self.action_effect(&action, &command, &item, &context, now) {
+            Ok(more) => effects.extend(more),
+            Err(failure) => self.fail(&action.name, &failure),
+        }
+        effects
+    }
+
+    fn action_effect(
+        &mut self,
+        action: &Action,
+        command: &str,
+        item: &Item,
+        context: &Value,
+        now: u64,
+    ) -> Result<Vec<Effect>, Failure> {
+        let frame = self.top().id;
+        let kind = match &action.kind {
+            ActionKind::Builtin { name, .. } if name == "reload-environment" => {
+                return Ok(vec![Effect::ReloadEnvironment, Effect::Close]);
+            }
+            ActionKind::Builtin { name, with } => ActionRunKind::Builtin {
+                name: name.clone(),
+                with: with
+                    .as_ref()
+                    .map(|with| render(with, context, "with"))
+                    .transpose()?,
+            },
+            ActionKind::Exec { argv, args } => {
+                let rendered = render_all(argv, context, "exec")?;
+                let args = render_args(args, context)?;
+                let mut invocation = Invocation::action(
+                    rendered,
+                    self.env.clone(),
+                    Context {
+                        command: command.to_owned(),
+                        query: None,
+                        args,
+                        cache_dir: self.plugin_cache.as_ref().map(|dir| dir.join(command)),
+                    },
+                );
+                if let Some(timeout) = action.timeout {
+                    invocation.timeout = timeout;
+                }
+                ActionRunKind::Exec { invocation }
+            }
+            ActionKind::Push { source, args } => {
+                let args = render_args(args, context)?;
+                return Ok(self.push_source(command, source, args, item, now));
+            }
+        };
+        self.actions_in_flight += 1;
+        Ok(vec![Effect::RunAction(ActionRun {
+            frame,
+            name: action.name.clone(),
+            kind,
+            items: vec![item.clone()],
+        })])
+    }
+
+    fn push_source(
+        &mut self,
+        command: &str,
+        source: &Source,
+        args: Map<String, Value>,
+        item: &Item,
+        now: u64,
+    ) -> Vec<Effect> {
+        let label = source_label(source);
+        let mut crumbs = self.top().crumbs.clone();
+        crumbs.push(item.title.clone());
+        crumbs.push(label.clone());
+        let kind = FrameKind::Source {
+            command: command.to_owned(),
+            label,
+            source: source.clone(),
+            args,
+        };
+        let frame = self.new_frame(kind, crumbs, String::new());
+        self.stack.push(frame);
+        let index = self.stack.len() - 1;
+        let effects = self.start_source(index, Duration::ZERO, false);
+        self.rerank(now);
+        effects
+    }
+
+    fn action_done(
+        &mut self,
+        frame: FrameId,
+        name: &str,
+        result: Result<ActionOutcome, Failure>,
+        now: u64,
+    ) -> Vec<Effect> {
+        self.actions_in_flight = self.actions_in_flight.saturating_sub(1);
+        let outcome = match result {
+            Ok(outcome) => outcome,
+            Err(failure) => {
+                self.fail(name, &failure);
+                return Vec::new();
+            }
+        };
+        if !outcome.notifications.is_empty() {
+            self.notice = Some(Notice {
+                kind: NoticeKind::Info,
+                message: outcome.notifications.join("\n"),
+            });
+        }
+        let on_top = self.top().id == frame;
+        if let Some(query) = outcome.set_query
+            && on_top
+        {
+            self.top_mut().query = query;
+            self.top_mut().selected = 0;
+            self.rerank(now);
+        }
+        match outcome.result {
+            ActionResult::Close => vec![Effect::Close],
+            ActionResult::Stay => Vec::new(),
+            ActionResult::Push(items) => {
+                let command = self.top().kind.command().unwrap_or_default().to_owned();
+                let mut crumbs = self.top().crumbs.clone();
+                crumbs.push(name.to_owned());
+                let kind = FrameKind::Items {
+                    command,
+                    label: name.to_owned(),
+                };
+                let mut pushed = self.new_frame(kind, crumbs, String::new());
+                pushed.items = items;
+                pushed.state = SourceState::Ready { cached_at: None };
+                self.stack.push(pushed);
+                self.rerank(now);
+                Vec::new()
+            }
+        }
+    }
+
+    fn fail(&mut self, action: &str, failure: &Failure) {
+        let mut message = format!("{action} failed: {}", failure.summary);
+        if let Some(line) = failure.last_stderr_line() {
+            message.push('\n');
+            message.push_str(line);
+        }
+        self.notice = Some(Notice {
+            kind: NoticeKind::Error,
+            message,
+        });
+    }
+}
+
+fn finish_source(frame: &mut Frame, result: Result<u64, Failure>) {
+    match result {
+        Ok(_) => {
+            if let Some(pending) = frame.pending.take() {
+                frame.items = pending;
+            }
+            frame.state = SourceState::Ready { cached_at: None };
+        }
+        Err(failure) => {
+            let cached_at = match frame.state {
+                SourceState::Refreshing { cached_at } => Some(cached_at),
+                SourceState::Ready { cached_at } | SourceState::Failed { cached_at, .. } => {
+                    cached_at
+                }
+                _ => None,
+            };
+            frame.pending = None;
+            frame.state = SourceState::Failed { failure, cached_at };
+        }
+    }
+}
+
+/// The name of a source, for breadcrumbs and status.
+pub(super) fn source_label(source: &Source) -> String {
+    match source {
+        Source::Builtin(name) => builtins::find(name, Kind::Source)
+            .map_or_else(|| name.clone(), |builtin| builtin.title.to_owned()),
+        Source::Exec(exec) => exec
+            .name
+            .clone()
+            .or_else(|| exec.id.clone())
+            .unwrap_or_else(|| "Results".to_owned()),
+    }
+}
+
+fn step(current: usize, delta: isize, count: usize) -> usize {
+    if count == 0 {
+        return 0;
+    }
+    current.saturating_add_signed(delta).min(count - 1)
+}
+
+fn palette_count(config: &Config, stack: &[Frame], palette: &Palette) -> usize {
+    let actions = stack
+        .last()
+        .and_then(|frame| frame.kind.command())
+        .and_then(|id| config.command(id))
+        .map_or(&[][..], |command| command.actions.as_slice());
+    palette_matches(actions, &palette.query).len()
+}
+
+fn palette_matches(actions: &[Action], query: &str) -> Vec<(usize, Vec<usize>)> {
+    let candidates: Vec<Candidate<'_>> = actions
+        .iter()
+        .map(|action| Candidate {
+            title: &action.name,
+            keywords: &[],
+            frecency: 0.0,
+        })
+        .collect();
+    rank(&candidates, query)
+        .into_iter()
+        .map(|ranked| (ranked.index, ranked.positions))
+        .collect()
+}
+
+fn render(template: &Template, context: &Value, field: &str) -> Result<String, Failure> {
+    template
+        .render(context)
+        .map_err(|err| Failure::new(format!("{field}: {err}")))
+}
+
+fn render_all(
+    templates: &[Template],
+    context: &Value,
+    field: &str,
+) -> Result<Vec<String>, Failure> {
+    templates
+        .iter()
+        .map(|template| render(template, context, field))
+        .collect()
+}
+
+fn render_args(
+    args: &std::collections::BTreeMap<String, Template>,
+    context: &Value,
+) -> Result<Map<String, Value>, Failure> {
+    args.iter()
+        .map(|(name, template)| {
+            render(template, context, &format!("args.{name}"))
+                .map(|value| (name.clone(), Value::String(value)))
+        })
+        .collect()
+}
+
+/// Everything needed to build a source run.
+struct SourceInputs<'a> {
+    frame: FrameId,
+    generation: u64,
+    command: &'a str,
+    source: &'a Source,
+    args: &'a Map<String, Value>,
+    query: Option<&'a str>,
+    env: &'a Env,
+    plugin_cache: Option<&'a PathBuf>,
+    delay: Duration,
+    force: bool,
+}
+
+fn build_source_run(inputs: &SourceInputs<'_>) -> Result<SourceRun, Failure> {
+    let (kind, cache) = match inputs.source {
+        Source::Builtin(name) => (
+            SourceRunKind::Builtin {
+                name: name.clone(),
+                request: SourceRequest {
+                    command: inputs.command.to_owned(),
+                    query: inputs.query.map(str::to_owned),
+                    args: inputs.args.clone(),
+                },
+            },
+            None,
+        ),
+        Source::Exec(exec) => {
+            let context = json!({
+                "query": inputs.query.unwrap_or_default(),
+                "args": inputs.args,
+            });
+            let argv = render_all(&exec.argv, &context, "exec")?;
+            let args_json = Value::Object(inputs.args.clone()).to_string();
+            let cache = exec.cache.filter(|_| !exec.query).map(|ttl| CachePolicy {
+                key: cache::key(argv.iter().map(String::as_str).chain([args_json.as_str()])),
+                ttl,
+                force: inputs.force,
+            });
+            let mut invocation = Invocation::source(
+                argv,
+                inputs.env.clone(),
+                Context {
+                    command: inputs.command.to_owned(),
+                    query: inputs.query.map(str::to_owned),
+                    args: inputs.args.clone(),
+                    cache_dir: inputs.plugin_cache.map(|dir| dir.join(inputs.command)),
+                },
+            );
+            if let Some(timeout) = exec.timeout {
+                invocation.timeout = timeout;
+            }
+            (
+                SourceRunKind::Exec {
+                    invocation,
+                    mapping: exec.item.clone(),
+                },
+                cache,
+            )
+        }
+    };
+    Ok(SourceRun {
+        frame: inputs.frame,
+        generation: inputs.generation,
+        command: inputs.command.to_owned(),
+        delay: inputs.delay,
+        kind,
+        cache,
+    })
+}

@@ -62,6 +62,42 @@ impl fmt::Display for KeyChordError {
 impl std::error::Error for KeyChordError {}
 
 impl KeyChord {
+    /// The chord as macOS key symbols, one per key cap: `cmd+shift+v` is
+    /// `["⌘", "⇧", "V"]`, `enter` is `["↵"]`.
+    #[must_use]
+    pub fn symbols(&self) -> Vec<String> {
+        let Modifiers {
+            cmd,
+            ctrl,
+            alt,
+            shift,
+        } = self.modifiers;
+        let mut symbols: Vec<String> = [(cmd, "⌘"), (ctrl, "⌃"), (alt, "⌥"), (shift, "⇧")]
+            .into_iter()
+            .filter(|(held, _)| *held)
+            .map(|(_, symbol)| symbol.to_owned())
+            .collect();
+        let key = match self.key.as_str() {
+            "enter" => "↵".to_owned(),
+            "tab" => "⇥".to_owned(),
+            "space" => "Space".to_owned(),
+            "escape" => "esc".to_owned(),
+            "backspace" => "⌫".to_owned(),
+            "delete" => "⌦".to_owned(),
+            "up" => "↑".to_owned(),
+            "down" => "↓".to_owned(),
+            "left" => "←".to_owned(),
+            "right" => "→".to_owned(),
+            "home" => "Home".to_owned(),
+            "end" => "End".to_owned(),
+            "pageup" => "PgUp".to_owned(),
+            "pagedown" => "PgDn".to_owned(),
+            other => other.to_uppercase(),
+        };
+        symbols.push(key);
+        symbols
+    }
+
     /// `enter` with no modifiers.
     #[must_use]
     pub fn enter() -> Self {
@@ -195,6 +231,16 @@ mod tests {
         assert_eq!("return".parse::<KeyChord>().unwrap(), KeyChord::enter());
         assert_eq!("f12".parse::<KeyChord>().unwrap().key, "f12");
         assert_eq!("cmd+,".parse::<KeyChord>().unwrap().key, ",");
+    }
+
+    #[test]
+    fn symbols() {
+        let symbols = |text: &str| text.parse::<KeyChord>().unwrap().symbols();
+        assert_eq!(symbols("shift+cmd+v"), ["⌘", "⇧", "V"]);
+        assert_eq!(symbols("enter"), ["↵"]);
+        assert_eq!(symbols("cmd+k"), ["⌘", "K"]);
+        assert_eq!(symbols("alt+space"), ["⌥", "Space"]);
+        assert_eq!(symbols("f5"), ["F5"]);
     }
 
     #[test]
