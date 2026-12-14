@@ -115,17 +115,22 @@ async fn unimplemented_builtins() {
     let failure = s.provider.action("paste", None, item()).await.unwrap_err();
     assert_eq!(failure.summary, "builtin:paste is not available yet");
     let request = valet_core::engine::SourceRequest {
-        command: "clipboard".into(),
+        command: "tabs".into(),
         query: None,
         args: serde_json::Map::default(),
     };
     let failure = s
         .provider
-        .source("clipboard", request.clone())
+        .source("browser-tabs", request.clone())
         .await
         .unwrap_err();
-    assert_eq!(failure.summary, "builtin:clipboard is not available yet");
-    let none = Provider { programs: None };
+    assert_eq!(failure.summary, "builtin:browser-tabs is not available yet");
+    let failure = s.provider.source("clipboard", request).await.unwrap_err();
+    assert!(failure.summary.contains("needs a data directory"));
+    let none = Provider {
+        programs: None,
+        history: None,
+    };
     let failure = none.action("open", None, item()).await.unwrap_err();
     assert_eq!(
         failure.summary,
@@ -202,4 +207,117 @@ async fn app_actions() {
             "-e|on run argv|-e|tell application (item 1 of argv) to quit|-e|end run|/Applications/Notes.app|\n",
         )
     );
+}
+
+mod clipboard {
+    use super::{Builtins, Provider, TempDir, log, setup};
+    use crate::clipboard::{History, PRIVATE_TYPES, should_record};
+    use valet_core::engine::SourceRequest;
+
+    fn request() -> SourceRequest {
+        SourceRequest {
+            command: "clipboard".into(),
+            query: None,
+            args: serde_json::Map::default(),
+        }
+    }
+
+    #[test]
+    fn filter_skips_private_and_blank() {
+        assert!(should_record("hello", &["public.utf8-plain-text".into()]));
+        assert!(!should_record("  \n", &[]));
+        for kind in PRIVATE_TYPES {
+            assert!(!should_record("secret", &[(*kind).to_owned()]));
+        }
+    }
+
+    #[test]
+    fn record_moves_dedupes_and_prunes() {
+        let dir = TempDir::new().unwrap();
+        let history = History::open(&dir.path().join("data/clipboard.sqlite")).unwrap();
+        history.record("one", 10, 3).unwrap();
+        history.record("two", 20, 3).unwrap();
+        let one = history.entries().unwrap()[1].id;
+        history.record("one", 30, 3).unwrap();
+        let entries = history.entries().unwrap();
+        let texts: Vec<_> = entries.iter().map(|entry| entry.text.as_str()).collect();
+        assert_eq!(texts, ["one", "two"]);
+        assert_eq!(entries[0].id, one);
+        assert_eq!(entries[0].copied_at, 30);
+
+        history.toggle_pin(entries[1].id).unwrap();
+        for text in ["three", "four", "five"] {
+            history.record(text, 40, 3).unwrap();
+        }
+        let texts: Vec<_> = history
+            .entries()
+            .unwrap()
+            .into_iter()
+            .map(|entry| entry.text)
+            .collect();
+        // "two" is pinned (first, never pruned); "one" fell off.
+        assert_eq!(texts, ["two", "five", "four", "three"]);
+
+        history.record("ignored", 50, 0).unwrap();
+        assert_eq!(history.entries().unwrap().len(), 4);
+        history.clear().unwrap();
+        assert_eq!(history.entries().unwrap(), []);
+    }
+
+    #[tokio::test]
+    async fn source_and_actions() {
+        let s = setup(0);
+        let path = s.log.parent().unwrap().join("clipboard.sqlite");
+        let history = History::open(&path).unwrap();
+        history.record("  first line  \nsecond", 0, 10).unwrap();
+        history.record("https://example.com", 0, 10).unwrap();
+        let provider = Provider {
+            history: Some(path),
+            ..s.provider.clone()
+        };
+
+        let items = provider.source("clipboard", request()).await.unwrap();
+        let titles: Vec<_> = items.iter().map(|item| item.title.as_str()).collect();
+        assert_eq!(titles, ["https://example.com", "first line"]);
+        assert_eq!(
+            items[1].data.as_ref().unwrap()["text"],
+            "  first line  \nsecond"
+        );
+        assert!(items[1].subtitle.as_deref().unwrap().ends_with("· 2 lines"));
+
+        let outcome = provider
+            .action("clipboard.set", None, vec![items[1].clone()])
+            .await
+            .unwrap();
+        assert_eq!(outcome.notifications, ["Copied"]);
+        assert_eq!(log(&s), "|  first line  \nsecond\n");
+
+        let outcome = provider
+            .action("clipboard.pin", None, vec![items[1].clone()])
+            .await
+            .unwrap();
+        assert!(outcome.reload);
+        let items = provider.source("clipboard", request()).await.unwrap();
+        assert_eq!(items[0].title, "first line");
+        assert!(
+            items[0]
+                .subtitle
+                .as_deref()
+                .unwrap()
+                .starts_with("Pinned · ")
+        );
+
+        provider
+            .action("clipboard.delete", None, vec![items[1].clone()])
+            .await
+            .unwrap();
+        let items = provider.source("clipboard", request()).await.unwrap();
+        assert_eq!(items.len(), 1);
+
+        let failure = provider
+            .action("clipboard.delete", None, super::item())
+            .await
+            .unwrap_err();
+        assert!(failure.summary.contains("not a clipboard history entry"));
+    }
 }

@@ -36,6 +36,9 @@ pub const COMMANDS_DIR: &str = "commands";
 /// The default launcher hotkey.
 pub const DEFAULT_HOTKEY: &str = "alt+space";
 
+/// The default `[settings] clipboard_history`.
+pub const DEFAULT_CLIPBOARD_HISTORY: u32 = 500;
+
 /// `$<xdg>/valet` when `xdg` is an absolute path, otherwise
 /// `$HOME/<fallback>/valet`.
 fn xdg_dir(xdg: Option<&OsStr>, home: Option<&OsStr>, fallback: &str) -> Option<PathBuf> {
@@ -136,6 +139,8 @@ pub struct Config {
     pub hotkey: KeyChord,
     /// Whether installed apps appear in root search (`[settings] apps_in_root`).
     pub apps_in_root: bool,
+    /// The most unpinned clipboard entries kept (`[settings] clipboard_history`).
+    pub clipboard_history: u32,
     /// `[env]`, values unexpanded, arrays joined with `:`.
     pub env: BTreeMap<String, String>,
     /// Commands, in file order.
@@ -157,6 +162,7 @@ impl Config {
             files: Vec::new(),
             hotkey: DEFAULT_HOTKEY.parse().expect("the default hotkey is valid"),
             apps_in_root: true,
+            clipboard_history: DEFAULT_CLIPBOARD_HISTORY,
             env: BTreeMap::new(),
             commands: Vec::new(),
             sources: BTreeMap::new(),

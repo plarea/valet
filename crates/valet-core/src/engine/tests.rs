@@ -360,6 +360,7 @@ fn exec_action_results() {
         result: crate::protocol::ActionResult::Push(vec![repo("link")]),
         notifications: vec!["Shared".into()],
         set_query: None,
+        reload: false,
     };
     let effects = session.handle(
         Event::ActionDone {
@@ -928,4 +929,43 @@ fn root_apps_can_be_turned_off() {
     let config = format!("[settings]\napps_in_root = false\n{CONFIG}");
     let mut session = Session::new(load(&config), env(), Frecency::new(), None, NOW);
     assert_eq!(session.start(), []);
+}
+
+#[test]
+fn reload_outcome_reruns_the_source_and_keeps_position() {
+    let (mut session, first) = opened_repos();
+    session.move_selection(2);
+    let effects = session.handle(
+        Event::ActionDone {
+            frame: first.frame,
+            name: "Delete".into(),
+            result: Ok(ActionOutcome::reload()),
+        },
+        NOW,
+    );
+    let run = source_run(&effects).clone();
+    assert_eq!(run.frame, first.frame);
+    assert!(run.generation > first.generation);
+    assert!(!effects.contains(&Effect::Close));
+    let mut fewer = repos();
+    fewer.remove(2);
+    session.handle(
+        Event::Items {
+            frame: run.frame,
+            generation: run.generation,
+            items: fewer,
+        },
+        NOW,
+    );
+    session.handle(
+        Event::SourceDone {
+            frame: run.frame,
+            generation: run.generation,
+            result: Ok(NOW),
+        },
+        NOW,
+    );
+    let view = session.view(NOW);
+    assert_eq!(titles(&view), ["valet", "valet-cookbook", "intervals"]);
+    assert_eq!(view.selected, Some(2));
 }

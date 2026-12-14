@@ -374,3 +374,47 @@ fn list_builtins_and_commands() {
         stdout(&output)
     );
 }
+
+#[test]
+fn clipboard_history_and_clear() {
+    let config = TempDir::new().unwrap();
+    let data = TempDir::new().unwrap();
+    fs::write(
+        config.path().join("valet.toml"),
+        "[[command]]\nid = \"clip\"\nname = \"Clipboard\"\nsource = \"builtin:clipboard\"\n",
+    )
+    .unwrap();
+    let history = valet_builtins::clipboard::History::open(
+        &data
+            .path()
+            .join("valet")
+            .join(valet_builtins::clipboard::FILE_NAME),
+    )
+    .unwrap();
+    history.record("hello\nworld", 0, 10).unwrap();
+    drop(history);
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_valet"))
+            .args(args)
+            .env("XDG_DATA_HOME", data.path())
+            .output()
+            .unwrap()
+    };
+    let dir = config.path().to_str().unwrap();
+    let listed = run(&["run", "clip", "--config", dir]);
+    assert!(
+        listed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&listed.stderr)
+    );
+    assert!(
+        stdout(&listed).starts_with("hello — "),
+        "{}",
+        stdout(&listed)
+    );
+
+    let cleared = run(&["clipboard", "clear"]);
+    assert!(cleared.status.success());
+    assert!(stdout(&cleared).starts_with("Cleared clipboard history"));
+    assert_eq!(stdout(&run(&["run", "clip", "--config", dir])), "");
+}

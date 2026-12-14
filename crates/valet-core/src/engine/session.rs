@@ -824,6 +824,10 @@ impl Session {
             self.top_mut().selected = 0;
             self.rerank(now);
         }
+        if outcome.reload && on_top && matches!(self.top().kind, FrameKind::Source { .. }) {
+            let index = self.stack.len() - 1;
+            return self.start_source(index, Duration::ZERO, true);
+        }
         match outcome.result {
             ActionResult::Close => vec![Effect::Close],
             ActionResult::Stay => Vec::new(),

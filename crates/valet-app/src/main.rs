@@ -1,6 +1,8 @@
 //! The Valet launcher application: a Tauri panel around the `valet-core`
 //! engine (ADR-0008, `docs/design.md` §7).
 
+#[cfg(target_os = "macos")]
+mod clipboard;
 mod engine;
 mod hotkeys;
 mod input;
@@ -38,6 +40,8 @@ fn main() {
             }
             tauri::async_runtime::spawn(engine::start_session(handle.clone()));
             tauri::async_runtime::spawn(engine::load_environment(handle.clone()));
+            #[cfg(target_os = "macos")]
+            tauri::async_runtime::spawn(clipboard::watch(handle.clone()));
             tauri::async_runtime::spawn(watch::watch(handle));
             Ok(())
         })

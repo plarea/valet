@@ -233,6 +233,9 @@ pub struct ActionOutcome {
     pub notifications: Vec<String>,
     /// A new query for the current frame.
     pub set_query: Option<String>,
+    /// Rerun the frame's source (built-in actions that change it, e.g.
+    /// deleting a clipboard entry).
+    pub reload: bool,
 }
 
 impl ActionOutcome {
@@ -243,6 +246,17 @@ impl ActionOutcome {
             result: ActionResult::Close,
             notifications: Vec::new(),
             set_query: None,
+            reload: false,
+        }
+    }
+
+    /// Stay open and reload the list.
+    #[must_use]
+    pub fn reload() -> Self {
+        Self {
+            result: ActionResult::Stay,
+            reload: true,
+            ..Self::close()
         }
     }
 }

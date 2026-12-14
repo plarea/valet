@@ -84,6 +84,17 @@ enum Command {
     },
     /// Print the JSON Schema of the configuration file.
     Schema,
+    /// Manage clipboard history.
+    Clipboard {
+        #[command(subcommand)]
+        action: ClipboardCommand,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum ClipboardCommand {
+    /// Delete every clipboard history entry, pinned ones included.
+    Clear,
 }
 
 fn main() -> ExitCode {
@@ -116,6 +127,9 @@ fn main() -> ExitCode {
         Command::List { what, json, config } => {
             config_dir(config).map(|dir| list::run(&dir, what, json))
         }
+        Command::Clipboard {
+            action: ClipboardCommand::Clear,
+        } => clear_clipboard(),
         Command::Schema => {
             println!(
                 "{}",
@@ -128,6 +142,27 @@ fn main() -> ExitCode {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
         Err(code) => code,
+    }
+}
+
+/// `valet clipboard clear`.
+fn clear_clipboard() -> Result<bool, ExitCode> {
+    let Some(path) = config::data_dir().map(|dir| dir.join(valet_builtins::clipboard::FILE_NAME))
+    else {
+        eprintln!("error: cannot find the data directory: set HOME or XDG_DATA_HOME");
+        return Err(ExitCode::from(2));
+    };
+    let cleared =
+        valet_builtins::clipboard::History::open(&path).and_then(|history| history.clear());
+    match cleared {
+        Ok(()) => {
+            println!("Cleared clipboard history ({})", path.display());
+            Ok(true)
+        }
+        Err(failure) => {
+            eprintln!("error: {}", failure.summary);
+            Ok(false)
+        }
     }
 }
 

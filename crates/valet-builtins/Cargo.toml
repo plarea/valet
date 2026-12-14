@@ -12,8 +12,10 @@ workspace = true
 
 [dependencies]
 valet-core = { path = "../valet-core" }
-# Opaque item data (`data.path`) for app items.
+# Opaque item data (`data.path`, `data.text`) for app and clipboard items.
 serde_json.workspace = true
+# The clipboard history database.
+rusqlite.workspace = true
 # Runs the system programs behind open, copy and reveal (ADR-0009).
 tokio = { workspace = true, features = ["process", "io-util"] }
 

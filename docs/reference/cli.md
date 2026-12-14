@@ -13,6 +13,7 @@ one JSON document for scripts and agents.
 | `valet run <command> --select <id> --action <key or name> [--dry-run]` | Run an action on one item. `--action` takes a key chord (`cmd+c`, `enter`) or an action name. `--dry-run` prints what would run (built-in and value, or argv, args and stdin) without running it. |
 | `valet list commands\|sources\|actions [--json]` | List configured commands, built-in and configured sources, and built-in and configured actions. |
 | `valet schema` | Print the JSON Schema of config files. |
+| `valet clipboard clear` | Delete every clipboard history entry, pinned ones included. |
 
 ## Examples
 
@@ -28,10 +29,11 @@ valet list actions --json
 | Path | Contents |
 | --- | --- |
 | `$XDG_DATA_HOME/valet/frecency.json` (default `~/.local/share/valet`) | How often and how recently you chose each item, per command |
+| `$XDG_DATA_HOME/valet/clipboard.sqlite` | Clipboard history (text only), recorded while the launcher runs |
 | `$XDG_CACHE_HOME/valet/sources/` (default `~/.cache/valet`) | Cached source results for sources with `cache` |
 | `$XDG_CACHE_HOME/valet/plugins/<command>/` | `VALET_CACHE_DIR` for plugins |
 
-`builtin:open`, `builtin:copy` and `builtin:reveal` work from the CLI as in
-the launcher (use `--dry-run` to see what they would do). The other built-ins
-(`valet list sources`, `valet list actions`) fail with "not available yet"
-until they are implemented.
+Built-ins work from the CLI as in the launcher (use `--dry-run` to see what
+an action would do): `valet run clipboard` lists the history the launcher
+recorded. Built-ins that are not implemented yet fail with "not available
+yet".

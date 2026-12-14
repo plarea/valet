@@ -87,6 +87,11 @@ pub const CATALOG: &[Builtin] = &[
         "Paste a clipboard history entry into the previous app",
     ),
     action(
+        "clipboard.pin",
+        "Pin",
+        "Pin or unpin a clipboard history entry (pinned entries stay first and are never pruned)",
+    ),
+    action(
         "clipboard.delete",
         "Delete from history",
         "Remove an entry from clipboard history",
@@ -138,6 +143,20 @@ pub fn default_actions(source: &str) -> &'static [DefaultAction] {
             DefaultAction {
                 action: "app.quit",
                 key: "",
+            },
+        ],
+        "clipboard" => &[
+            DefaultAction {
+                action: "clipboard.set",
+                key: "enter",
+            },
+            DefaultAction {
+                action: "clipboard.pin",
+                key: "cmd+p",
+            },
+            DefaultAction {
+                action: "clipboard.delete",
+                key: "ctrl+backspace",
             },
         ],
         _ => &[],

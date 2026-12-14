@@ -79,6 +79,9 @@ fn resolve_main_tables(check: &mut Checker<'_>, config: &mut Config) {
                 if let Some(apps_in_root) = settings.get_ref().apps_in_root {
                     config.apps_in_root = apps_in_root;
                 }
+                if let Some(limit) = settings.get_ref().clipboard_history {
+                    config.clipboard_history = limit;
+                }
             } else {
                 check.report(
                     index,

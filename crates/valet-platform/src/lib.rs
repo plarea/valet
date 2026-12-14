@@ -8,3 +8,6 @@
 
 #[cfg(target_os = "macos")]
 pub mod panel;
+
+#[cfg(target_os = "macos")]
+pub mod pasteboard;

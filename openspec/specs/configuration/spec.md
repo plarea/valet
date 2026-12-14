@@ -200,3 +200,13 @@ whether installed apps appear in root search.
 
 - **WHEN** `valet.toml` has `[settings] apps_in_root = false`
 - **THEN** starting a session does not load `builtin:apps`
+
+### Requirement: Clipboard history setting
+
+`[settings] clipboard_history` SHALL be a non-negative integer, default 500:
+the most unpinned clipboard entries kept. `0` SHALL turn recording off.
+
+#### Scenario: Off
+
+- **WHEN** `valet.toml` has `[settings] clipboard_history = 0`
+- **THEN** the launcher records no clipboard changes

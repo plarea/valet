@@ -47,6 +47,9 @@ pub struct Settings {
     pub hotkey: Option<KeyChord>,
     /// Whether installed apps appear in root search. Default: `true`.
     pub apps_in_root: Option<bool>,
+    /// The most unpinned clipboard history entries kept; `0` turns recording
+    /// off. Default: 500.
+    pub clipboard_history: Option<u32>,
 }
 
 /// An environment variable value.

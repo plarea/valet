@@ -62,6 +62,7 @@ item = { id = "{{url}}", title = "#{{number}} {{title}}" }
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `hotkey` | `"alt+space"` | Global key chord that opens the launcher |
+| `clipboard_history` | `500` | Most unpinned clipboard history entries kept; `0` turns recording off |
 | `apps_in_root` | `true` | Show installed apps (`builtin:apps`) under "Applications" when typing in root search |
 
 ## `[env]`
@@ -133,13 +134,15 @@ with no value is an error rather than an empty string.
 Sources: `builtin:apps`, `builtin:clipboard`, `builtin:browser-tabs`.
 
 Actions: `builtin:open`, `builtin:copy`, `builtin:paste`, `builtin:reveal`,
-`builtin:clipboard.set`, `builtin:clipboard.paste`, `builtin:clipboard.delete`,
+`builtin:clipboard.set`, `builtin:clipboard.paste`, `builtin:clipboard.pin`,
+`builtin:clipboard.delete`,
 `builtin:app.open`, `builtin:app.reveal`, `builtin:app.quit`,
 `builtin:tab.focus`, `builtin:tab.close`, `builtin:reload-environment`.
 
-Implemented so far: `builtin:apps`, `builtin:open`, `builtin:copy`,
-`builtin:reveal`, `builtin:app.open`, `builtin:app.reveal`, `builtin:app.quit`
-and `builtin:reload-environment`; the others fail with "not available yet".
+Implemented so far: `builtin:apps`, `builtin:clipboard`, `builtin:open`,
+`builtin:copy`, `builtin:reveal`, `builtin:app.*`, `builtin:clipboard.set`,
+`builtin:clipboard.pin`, `builtin:clipboard.delete` and
+`builtin:reload-environment`; the others fail with "not available yet".
 `valet list sources` and `valet list actions` describe each one.
 
 `builtin:apps` lists the `.app` bundles in `/Applications`,
@@ -154,6 +157,19 @@ id = "apps"
 name = "Applications"
 keyword = "a"
 source = "builtin:apps"
+```
+
+`builtin:clipboard` lists text copied while the launcher runs, pinned entries
+first, then newest first. Copies marked concealed or transient (password
+managers) are never recorded. Its defaults are Copy to clipboard (↵), Pin
+(⌘P) and Delete from history (⌃⌫); `valet clipboard clear` empties it.
+
+```toml
+[[command]]
+id = "clipboard"
+name = "Clipboard history"
+hotkey = "cmd+shift+v"
+source = "builtin:clipboard"
 ```
 
 ## Checking a config

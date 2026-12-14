@@ -2,13 +2,14 @@
 //! implemented on top of the platform's programs and APIs.
 
 mod apps;
+pub mod clipboard;
 
 use std::path::PathBuf;
 use std::process::Stdio;
 
 use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
-use valet_core::engine::{ActionOutcome, BoxFuture, Builtins, Failure, SourceRequest};
+use valet_core::engine::{ActionOutcome, BoxFuture, Builtins, Failure, SourceRequest, unix_now};
 use valet_core::item::Item;
 
 /// The system programs the built-ins run; tests substitute their own.
@@ -41,6 +42,7 @@ impl Programs {
 #[derive(Debug, Clone)]
 pub struct Provider {
     programs: Option<Programs>,
+    history: Option<PathBuf>,
 }
 
 impl Provider {
@@ -49,15 +51,30 @@ impl Provider {
     pub fn new() -> Self {
         Self {
             programs: Programs::system(),
+            history: valet_core::config::data_dir().map(|dir| dir.join(clipboard::FILE_NAME)),
         }
     }
 
-    /// Built-ins using `programs`.
+    /// Built-ins using `programs` and no clipboard history.
     #[must_use]
     pub fn with_programs(programs: Programs) -> Self {
         Self {
             programs: Some(programs),
+            history: None,
         }
+    }
+
+    /// The same built-ins with the clipboard history at `path`.
+    #[must_use]
+    pub fn with_history(mut self, path: PathBuf) -> Self {
+        self.history = Some(path);
+        self
+    }
+
+    /// The clipboard history file, if there is a data directory.
+    #[must_use]
+    pub fn history_path(&self) -> Option<&std::path::Path> {
+        self.history.as_deref()
     }
 }
 
@@ -73,6 +90,12 @@ fn not_available(name: &str) -> Failure {
 
 fn unsupported(name: &str) -> Failure {
     Failure::new(format!("builtin:{name} is not available on this platform"))
+}
+
+fn open_history(path: Option<PathBuf>) -> Result<clipboard::History, Failure> {
+    let path =
+        path.ok_or_else(|| Failure::new("clipboard history needs a data directory (set HOME)"))?;
+    clipboard::History::open(&path)
 }
 
 /// The value an action works on: `with`, or a field of the first item.
@@ -129,12 +152,19 @@ impl Builtins for Provider {
     fn source(&self, name: &str, _: SourceRequest) -> BoxFuture<Result<Vec<Item>, Failure>> {
         let name = name.to_owned();
         let programs = self.programs.clone();
+        let history = self.history.clone();
         Box::pin(async move {
-            if name != "apps" {
-                return Err(not_available(&name));
+            match name.as_str() {
+                "apps" => {
+                    let programs = programs.ok_or_else(|| unsupported(&name))?;
+                    Ok(apps::list(&programs.app_dirs))
+                }
+                "clipboard" => {
+                    let entries = open_history(history)?.entries()?;
+                    Ok(clipboard::items(&entries, unix_now()))
+                }
+                _ => Err(not_available(&name)),
             }
-            let programs = programs.ok_or_else(|| unsupported(&name))?;
-            Ok(apps::list(&programs.app_dirs))
         })
     }
 
@@ -146,12 +176,32 @@ impl Builtins for Provider {
     ) -> BoxFuture<Result<ActionOutcome, Failure>> {
         let name = name.to_owned();
         let programs = self.programs.clone();
+        let history = self.history.clone();
         Box::pin(async move {
-            if !matches!(
-                name.as_str(),
-                "open" | "copy" | "reveal" | "app.open" | "app.reveal" | "app.quit"
-            ) {
-                return Err(not_available(&name));
+            match name.as_str() {
+                "clipboard.pin" | "clipboard.delete" => {
+                    let history = open_history(history)?;
+                    for id in clipboard::ids(&items)? {
+                        if name == "clipboard.pin" {
+                            history.toggle_pin(id)?;
+                        } else {
+                            history.delete(id)?;
+                        }
+                    }
+                    return Ok(ActionOutcome::reload());
+                }
+                "clipboard.set" => {
+                    let programs = programs.ok_or_else(|| unsupported(&name))?;
+                    let text = with
+                        .or_else(|| clipboard::text(&items))
+                        .ok_or_else(|| Failure::new("no item to act on"))?;
+                    run(programs.copy, Vec::new(), Some(text)).await?;
+                    let mut outcome = ActionOutcome::close();
+                    outcome.notifications.push("Copied".to_owned());
+                    return Ok(outcome);
+                }
+                "open" | "copy" | "reveal" | "app.open" | "app.reveal" | "app.quit" => {}
+                _ => return Err(not_available(&name)),
             }
             let programs = programs.ok_or_else(|| unsupported(&name))?;
             let mut outcome = ActionOutcome::close();
