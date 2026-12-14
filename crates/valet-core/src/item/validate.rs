@@ -194,7 +194,7 @@ fn keywords(value: Value) -> Result<Vec<String>, FieldError> {
         .collect()
 }
 
-fn icon(value: Value) -> Result<Icon, FieldError> {
+pub(crate) fn icon(value: Value) -> Result<Icon, FieldError> {
     let Value::Object(object) = value else {
         return Err(FieldError {
             hint: Some(ICON_HINT.to_owned()),
@@ -246,29 +246,7 @@ fn type_error(field: &str, expected: &str, found: &Value) -> FieldError {
 
 /// The known field closest to `name`, if it is within two edits.
 fn suggest(name: &str) -> Option<&'static str> {
-    let lower = name.to_lowercase();
-    KNOWN_FIELDS
-        .iter()
-        .map(|known| (edit_distance(&lower, known), *known))
-        .filter(|(distance, _)| *distance <= 2)
-        .min_by_key(|(distance, _)| *distance)
-        .map(|(_, known)| known)
-}
-
-/// Levenshtein distance between two strings, by characters.
-fn edit_distance(a: &str, b: &str) -> usize {
-    let b: Vec<char> = b.chars().collect();
-    let mut previous: Vec<usize> = (0..=b.len()).collect();
-    let mut current = vec![0; b.len() + 1];
-    for (i, ca) in a.chars().enumerate() {
-        current[0] = i + 1;
-        for (j, cb) in b.iter().enumerate() {
-            let substitution = previous[j] + usize::from(ca != *cb);
-            current[j + 1] = substitution.min(previous[j + 1] + 1).min(current[j] + 1);
-        }
-        std::mem::swap(&mut previous, &mut current);
-    }
-    previous[b.len()]
+    crate::suggest::closest(name, KNOWN_FIELDS)
 }
 
 #[cfg(test)]
@@ -464,12 +442,5 @@ mod tests {
         let err = error(&json!(["a"]));
         assert_eq!(err.field, None);
         assert_eq!(err.message, "an item must be a JSON object, not an array");
-    }
-
-    #[test]
-    fn edit_distances() {
-        assert_eq!(edit_distance("subtitel", "subtitle"), 2);
-        assert_eq!(edit_distance("", "id"), 2);
-        assert_eq!(edit_distance("title", "title"), 0);
     }
 }

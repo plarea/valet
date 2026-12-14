@@ -1,0 +1,159 @@
+//! The catalog of built-in sources and actions.
+//!
+//! This is the single list of built-in names: configuration validation, the
+//! CLI's introspection and the docs use it, and `valet-builtins` implements
+//! exactly these names.
+
+/// The prefix of built-in names in configuration, e.g. `builtin:clipboard`.
+pub const PREFIX: &str = "builtin:";
+
+/// Whether a built-in produces items or acts on them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Kind {
+    /// A source of items.
+    Source,
+    /// An action on selected items.
+    Action,
+}
+
+/// One built-in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Builtin {
+    /// The name without the prefix, e.g. `clipboard.paste`.
+    pub name: &'static str,
+    /// Source or action.
+    pub kind: Kind,
+    /// The default name shown in the launcher.
+    pub title: &'static str,
+    /// What it does, in one line.
+    pub description: &'static str,
+}
+
+const fn source(name: &'static str, title: &'static str, description: &'static str) -> Builtin {
+    Builtin {
+        name,
+        kind: Kind::Source,
+        title,
+        description,
+    }
+}
+
+const fn action(name: &'static str, title: &'static str, description: &'static str) -> Builtin {
+    Builtin {
+        name,
+        kind: Kind::Action,
+        title,
+        description,
+    }
+}
+
+/// Every built-in, sources first.
+pub const CATALOG: &[Builtin] = &[
+    source("apps", "Applications", "Installed applications"),
+    source("clipboard", "Clipboard history", "Recent clipboard entries"),
+    source(
+        "browser-tabs",
+        "Browser tabs",
+        "Open tabs of a Chromium-based browser; args: `browser` (default \"Brave Browser\")",
+    ),
+    action(
+        "open",
+        "Open",
+        "Open a URL, file or app; `with` defaults to the item id",
+    ),
+    action(
+        "copy",
+        "Copy",
+        "Copy text to the clipboard; `with` defaults to the item title",
+    ),
+    action(
+        "paste",
+        "Paste",
+        "Paste text into the previous app; `with` defaults to the item title",
+    ),
+    action(
+        "reveal",
+        "Reveal in Finder",
+        "Show a file in the file manager; `with` defaults to the item id",
+    ),
+    action(
+        "clipboard.set",
+        "Copy to clipboard",
+        "Put a clipboard history entry back on the clipboard",
+    ),
+    action(
+        "clipboard.paste",
+        "Paste",
+        "Paste a clipboard history entry into the previous app",
+    ),
+    action(
+        "clipboard.delete",
+        "Delete from history",
+        "Remove an entry from clipboard history",
+    ),
+    action("app.open", "Open", "Open or focus an application"),
+    action(
+        "app.reveal",
+        "Reveal in Finder",
+        "Show an application bundle in Finder",
+    ),
+    action("app.quit", "Quit", "Quit a running application"),
+    action(
+        "tab.focus",
+        "Switch to tab",
+        "Bring a browser tab to the front",
+    ),
+    action("tab.close", "Close tab", "Close a browser tab"),
+    action(
+        "reload-environment",
+        "Reload environment",
+        "Re-read PATH and other variables from the login shell",
+    ),
+];
+
+/// Looks up a built-in by name (without the prefix) and kind.
+#[must_use]
+pub fn find(name: &str, kind: Kind) -> Option<&'static Builtin> {
+    CATALOG
+        .iter()
+        .find(|builtin| builtin.name == name && builtin.kind == kind)
+}
+
+/// The names of every built-in of `kind`, without the prefix.
+pub fn names(kind: Kind) -> impl Iterator<Item = &'static str> {
+    CATALOG
+        .iter()
+        .filter(move |builtin| builtin.kind == kind)
+        .map(|builtin| builtin.name)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use super::*;
+
+    #[test]
+    fn names_are_unique_per_kind_and_well_formed() {
+        let mut seen = HashSet::new();
+        for builtin in CATALOG {
+            assert!(
+                seen.insert((builtin.name, builtin.kind)),
+                "duplicate {}",
+                builtin.name
+            );
+            assert!(!builtin.name.starts_with(PREFIX));
+            assert!(
+                builtin
+                    .name
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c == '-' || c == '.'),
+                "{}",
+                builtin.name
+            );
+        }
+        assert!(find("clipboard", Kind::Source).is_some());
+        assert!(find("clipboard", Kind::Action).is_none());
+        assert!(names(Kind::Action).any(|name| name == "open"));
+    }
+}

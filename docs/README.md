@@ -3,7 +3,7 @@
 | Path | Contents |
 | --- | --- |
 | [`design.md`](design.md) | Architecture, features, non-functional requirements and roadmap |
-| [`reference/`](reference/) | Reference for plugin authors and agents: [item format](reference/items.md), [plugin protocol](reference/protocol.md) |
+| [`reference/`](reference/) | Reference for plugin authors and agents: [item format](reference/items.md), [plugin protocol](reference/protocol.md), [configuration](reference/configuration.md) |
 | [`decisions/`](decisions/README.md) | Architecture decision records (MADR) |
 | [`notes/`](notes/) | Informal notes and brainstorms; not authoritative |
 

@@ -18,6 +18,16 @@ serde_json = "1"
 tokio = { version = "1.54", default-features = false }
 # Safe signalling of plugin process groups on Unix, so valet-core needs no `unsafe`.
 nix = { version = "0.32", default-features = false, features = ["signal"] }
+# Config files, with spans for line/column error reports (configuration change).
+toml = { version = "1.2", default-features = false, features = [
+  "parse",
+  "serde",
+  "std",
+] }
+# JSON Schema for the config, derived from the same types the loader uses.
+schemars = "1.2"
+# Command-line parsing for valet-cli.
+clap = { version = "4.6", features = ["derive"] }
 # Temporary directories for tests that write plugin scripts.
 tempfile = "3"
 

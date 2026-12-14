@@ -1,0 +1,466 @@
+//! Scenario tests for the `configuration` spec.
+
+use std::ffi::OsStr;
+use std::fs;
+use std::path::Path;
+
+use serde_json::json;
+use tempfile::TempDir;
+
+use super::*;
+
+/// A config directory with the given files (relative path, content).
+fn dir(files: &[(&str, &str)]) -> TempDir {
+    let dir = TempDir::new().unwrap();
+    for (path, content) in files {
+        let path = dir.path().join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    }
+    dir
+}
+
+fn load_ok(files: &[(&str, &str)]) -> Config {
+    let dir = dir(files);
+    load(dir.path()).unwrap_or_else(|problems| panic!("{problems:#?}"))
+}
+
+fn problems(files: &[(&str, &str)]) -> Vec<Problem> {
+    let dir = dir(files);
+    let problems = load(dir.path()).expect_err("expected problems");
+    // Report paths relative to the directory, for stable assertions.
+    problems
+        .into_iter()
+        .map(|mut problem| {
+            problem.file = problem.file.strip_prefix(dir.path()).unwrap().to_path_buf();
+            problem
+        })
+        .collect()
+}
+
+fn one_problem(files: &[(&str, &str)]) -> Problem {
+    let mut all = problems(files);
+    assert_eq!(all.len(), 1, "{all:#?}");
+    all.remove(0)
+}
+
+const CLIPBOARD: &str = r#"
+[[command]]
+id = "clipboard"
+name = "Clipboard history"
+source = "builtin:clipboard"
+actions = [{ run = "builtin:clipboard.set" }]
+"#;
+
+#[test]
+fn default_location_on_macos() {
+    assert_eq!(
+        config_dir_from(None, Some(OsStr::new("/Users/ada"))).unwrap(),
+        Path::new("/Users/ada/.config/valet")
+    );
+    assert_eq!(
+        config_dir_from(Some(OsStr::new("relative")), Some(OsStr::new("/Users/ada"))).unwrap(),
+        Path::new("/Users/ada/.config/valet")
+    );
+    assert_eq!(config_dir_from(None, None), None);
+}
+
+#[test]
+fn xdg_override() {
+    assert_eq!(
+        config_dir_from(Some(OsStr::new("/tmp/cfg")), Some(OsStr::new("/Users/ada"))).unwrap(),
+        Path::new("/tmp/cfg/valet")
+    );
+}
+
+#[test]
+fn first_run() {
+    let missing = TempDir::new().unwrap().path().join("nope");
+    let config = load(&missing).unwrap();
+    assert_eq!(config.commands, []);
+    assert_eq!(config.hotkey.to_string(), "alt+space");
+    assert_eq!(config.files, Vec::<std::path::PathBuf>::new());
+}
+
+#[test]
+fn commands_dir_without_main_file() {
+    let config = load_ok(&[("commands/clip.toml", CLIPBOARD)]);
+    assert_eq!(config.commands.len(), 1);
+}
+
+#[test]
+fn merged_command() {
+    let config = load_ok(&[
+        ("valet.toml", CLIPBOARD),
+        (
+            "commands/repos.toml",
+            r#"
+[[command]]
+id = "repos"
+name = "Plarea repos"
+source = { exec = ["plarea-repos"], cache = "1h" }
+actions = [{ run = "builtin:open", with = "{{data.url}}" }]
+"#,
+        ),
+        ("commands/notes.txt", "ignored"),
+    ]);
+    let ids: Vec<_> = config.commands.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(ids, ["clipboard", "repos"]);
+    assert_eq!(config.files.len(), 2);
+    let Source::Exec(source) = &config.commands[1].source else {
+        panic!("expected an exec source");
+    };
+    assert_eq!(source.cache, Some(std::time::Duration::from_secs(3600)));
+}
+
+#[test]
+fn settings_in_a_command_file() {
+    let problem = one_problem(&[(
+        "commands/repos.toml",
+        "\n[settings]\nhotkey = \"alt+space\"\n",
+    )]);
+    assert_eq!(problem.file, Path::new("commands/repos.toml"));
+    assert_eq!(problem.line, Some(2));
+    assert!(problem.message.contains("only allowed in valet.toml"));
+}
+
+#[test]
+fn custom_hotkey() {
+    let config = load_ok(&[("valet.toml", "[settings]\nhotkey = \"cmd+shift+space\"\n")]);
+    assert_eq!(config.hotkey.to_string(), "cmd+shift+space");
+}
+
+#[test]
+fn path_as_an_array() {
+    let config = load_ok(&[(
+        "valet.toml",
+        "[env]\nPATH = [\"~/.local/bin\", \"$PATH\"]\nGH_HOST = \"github.com\"\n",
+    )]);
+    assert_eq!(config.env["PATH"], "~/.local/bin:$PATH");
+    assert_eq!(config.env["GH_HOST"], "github.com");
+}
+
+#[test]
+fn unknown_field() {
+    let problem = one_problem(&[(
+        "valet.toml",
+        "[[command]]\nid = \"a\"\nname = \"A\"\nhotky = \"cmd+a\"\nsource = \"builtin:apps\"\nactions = [{ run = \"builtin:open\" }]\n",
+    )]);
+    assert_eq!(problem.line, Some(4));
+    assert!(
+        problem.message.contains("unknown field `hotky`"),
+        "{}",
+        problem.message
+    );
+    assert_eq!(problem.hint.as_deref(), Some("did you mean `hotkey`?"));
+}
+
+#[test]
+fn duplicate_command_id() {
+    let problem = one_problem(&[
+        (
+            "valet.toml",
+            &format!(
+                "\n{}",
+                CLIPBOARD.replace("clipboard\"\nname", "repos\"\nname")
+            ),
+        ),
+        (
+            "commands/a.toml",
+            &CLIPBOARD.replace("clipboard\"\nname", "repos\"\nname"),
+        ),
+    ]);
+    assert_eq!(problem.file, Path::new("commands/a.toml"));
+    assert!(
+        problem
+            .message
+            .starts_with("duplicate command id `repos`; first defined at ")
+    );
+    assert!(
+        problem.message.ends_with("valet.toml:4"),
+        "{}",
+        problem.message
+    );
+}
+
+#[test]
+fn invalid_id() {
+    let problem = one_problem(&[(
+        "valet.toml",
+        &CLIPBOARD.replace("\"clipboard\"\nname", "\"My Repos\"\nname"),
+    )]);
+    assert_eq!(problem.message, "invalid command id `My Repos`");
+    assert!(
+        problem
+            .hint
+            .unwrap()
+            .contains("lowercase letters, digits, `-`, `_` and `.`")
+    );
+}
+
+#[test]
+fn unknown_built_in_source() {
+    let problem = one_problem(&[(
+        "valet.toml",
+        &CLIPBOARD.replace("builtin:clipboard\"", "builtin:clipbaord\""),
+    )]);
+    assert_eq!(
+        problem.message,
+        "unknown built-in source `builtin:clipbaord`"
+    );
+    assert_eq!(
+        problem.hint.as_deref(),
+        Some("did you mean `builtin:clipboard`?")
+    );
+    assert_eq!(problem.line, Some(5));
+}
+
+const REPO_PRS: &str = r##"
+[[source]]
+id = "repo-prs"
+name = "Pull requests"
+exec = ["gh", "pr", "list", "-R", "{{args.repo}}", "--json", "number,title,url"]
+item = { id = "{{url}}", title = "#{{number}} {{title}}" }
+"##;
+
+#[test]
+fn reference_to_a_reusable_source() {
+    let config = load_ok(&[(
+        "valet.toml",
+        &format!(
+            "{REPO_PRS}\n[[command]]\nid = \"prs\"\nname = \"PRs\"\nsource = \"repo-prs\"\nactions = [{{ run = \"builtin:open\" }}]\n"
+        ),
+    )]);
+    let Source::Exec(source) = &config.commands[0].source else {
+        panic!("expected exec");
+    };
+    assert_eq!(source.id.as_deref(), Some("repo-prs"));
+    assert_eq!(
+        source.item.as_ref().unwrap().title.as_str(),
+        "#{{number}} {{title}}"
+    );
+    assert!(config.sources.contains_key("repo-prs"));
+}
+
+#[test]
+fn unknown_source_id() {
+    let problem = one_problem(&[(
+        "valet.toml",
+        &format!(
+            "{REPO_PRS}\n[[command]]\nid = \"prs\"\nname = \"PRs\"\nsource = \"repo-pr\"\nactions = [{{ run = \"builtin:open\" }}]\n"
+        ),
+    )]);
+    assert!(problem.message.starts_with("unknown source `repo-pr`"));
+    assert_eq!(problem.hint.as_deref(), Some("did you mean `repo-prs`?"));
+}
+
+#[test]
+fn builtin_name_without_prefix() {
+    let problem = one_problem(&[(
+        "valet.toml",
+        &CLIPBOARD.replace("\"builtin:clipboard\"", "\"clipboard\""),
+    )]);
+    assert_eq!(
+        problem.hint.as_deref(),
+        Some("did you mean `builtin:clipboard`?")
+    );
+}
+
+fn command_with_actions(actions: &str) -> String {
+    format!(
+        "[[command]]\nid = \"a\"\nname = \"A\"\nsource = \"builtin:apps\"\nactions = [\n{actions}\n]\n"
+    )
+}
+
+#[test]
+fn two_kinds_in_one_action() {
+    let problem = one_problem(&[(
+        "valet.toml",
+        &command_with_actions(r#"{ run = "builtin:open", exec = ["x"] },"#),
+    )]);
+    assert_eq!(
+        problem.message,
+        "an action must have exactly one of `run`, `exec` or `push`"
+    );
+    assert_eq!(problem.line, Some(6));
+}
+
+#[test]
+fn misspelled_built_in_action() {
+    let problem = one_problem(&[(
+        "valet.toml",
+        &command_with_actions(r#"{ run = "builtin:brower.open" },"#),
+    )]);
+    assert_eq!(
+        problem.message,
+        "unknown built-in action `builtin:brower.open`"
+    );
+    // "brower.open" is more than two edits from any built-in, so the hint lists them.
+    assert!(
+        problem
+            .hint
+            .unwrap()
+            .starts_with("built-in actions: `builtin:open`")
+    );
+    let problem = one_problem(&[(
+        "valet.toml",
+        &command_with_actions(r#"{ run = "builtin:opne" },"#),
+    )]);
+    assert_eq!(
+        problem.hint.as_deref(),
+        Some("did you mean `builtin:open`?")
+    );
+}
+
+#[test]
+fn default_enter_key() {
+    let config = load_ok(&[(
+        "valet.toml",
+        &command_with_actions(
+            r#"{ key = "cmd+c", run = "builtin:copy" },
+                { exec = ["share"] },"#,
+        ),
+    )]);
+    let actions = &config.commands[0].actions;
+    let keys: Vec<String> = actions[0].keys.iter().map(ToString::to_string).collect();
+    assert_eq!(keys, ["cmd+c", "enter"]);
+    assert_eq!(actions[1].keys, []);
+    assert_eq!(actions[0].name, "Copy");
+    assert_eq!(actions[1].name, "Run share");
+}
+
+#[test]
+fn explicit_enter_is_kept() {
+    let config = load_ok(&[(
+        "valet.toml",
+        &command_with_actions(
+            r#"{ run = "builtin:copy" },
+                { key = "enter", run = "builtin:open", name = "Open it" },"#,
+        ),
+    )]);
+    let actions = &config.commands[0].actions;
+    assert_eq!(actions[0].keys, []);
+    assert_eq!(actions[1].keys, [KeyChord::enter()]);
+    assert_eq!(actions[1].name, "Open it");
+}
+
+#[test]
+fn duplicate_key() {
+    let problem = one_problem(&[(
+        "valet.toml",
+        &command_with_actions(
+            r#"{ key = "cmd+c", run = "builtin:copy" },
+                { key = "Cmd+C", run = "builtin:open" },"#,
+        ),
+    )]);
+    assert_eq!(
+        problem.message,
+        "key `cmd+c` is used by another action of this command"
+    );
+}
+
+#[test]
+fn push_action() {
+    let config = load_ok(&[(
+        "valet.toml",
+        &format!(
+            "{REPO_PRS}\n{}",
+            command_with_actions(
+                r#"{ key = "cmd+p", push = "repo-prs", args = { repo = "plarea/{{title}}" } },"#
+            )
+        ),
+    )]);
+    let action = &config.commands[0].actions[0];
+    assert_eq!(action.name, "Pull requests");
+    let ActionKind::Push { source, args } = &action.kind else {
+        panic!("expected push");
+    };
+    assert!(matches!(source, Source::Exec(exec) if exec.id.as_deref() == Some("repo-prs")));
+    assert_eq!(args["repo"].as_str(), "plarea/{{title}}");
+}
+
+#[test]
+fn malformed_template() {
+    let problem = one_problem(&[(
+        "valet.toml",
+        "[[command]]\nid = \"a\"\nname = \"A\"\nsource = { exec = [\"open\", \"{{data.url\"] }\nactions = [{ run = \"builtin:open\" }]\n",
+    )]);
+    assert_eq!(problem.line, Some(4));
+    assert!(
+        problem.message.contains("unclosed placeholder"),
+        "{}",
+        problem.message
+    );
+}
+
+#[test]
+fn invalid_key_chord() {
+    let problem = one_problem(&[(
+        "valet.toml",
+        &command_with_actions(r#"{ key = "cmd+shift", run = "builtin:copy" },"#),
+    )]);
+    assert!(
+        problem.message.contains("has no key"),
+        "{}",
+        problem.message
+    );
+    assert_eq!(problem.line, Some(6));
+}
+
+#[test]
+fn several_problems() {
+    let all = problems(&[(
+        "valet.toml",
+        &format!(
+            "{}\n{}",
+            CLIPBOARD.replace("builtin:clipboard\"", "builtin:nope\""),
+            command_with_actions(
+                r#"{ key = "cmd+c", run = "builtin:copy" },
+                    { key = "cmd+c", run = "builtin:open" },"#
+            )
+        ),
+    )]);
+    assert_eq!(all.len(), 2, "{all:#?}");
+    assert!(all[0].message.contains("builtin:nope"));
+    assert!(all[1].message.contains("key `cmd+c`"));
+    assert!(all.iter().all(|problem| problem.line.is_some()));
+}
+
+#[test]
+fn command_without_actions() {
+    let problem = one_problem(&[(
+        "valet.toml",
+        "[[command]]\nid = \"a\"\nname = \"A\"\nsource = \"builtin:apps\"\nactions = []\n",
+    )]);
+    assert_eq!(problem.message, "command `a` has no actions");
+}
+
+#[test]
+fn problem_display() {
+    let problem = Problem {
+        file: "/c/valet.toml".into(),
+        line: Some(7),
+        column: Some(10),
+        message: "boom".into(),
+        hint: None,
+    };
+    assert_eq!(problem.to_string(), "/c/valet.toml:7:10: error: boom");
+}
+
+#[test]
+fn schema_covers_commands() {
+    let schema = schema();
+    let properties = &schema["properties"];
+    for key in ["settings", "env", "command", "source"] {
+        assert!(properties.get(key).is_some(), "missing {key}");
+    }
+    let command = &schema["$defs"]["CommandDef"]["properties"];
+    for key in ["id", "name", "source", "actions"] {
+        assert!(command.get(key).is_some(), "missing command.{key}");
+        assert!(
+            command[key].get("description").is_some(),
+            "no description for command.{key}"
+        );
+    }
+    assert_eq!(schema["title"], json!("Valet configuration"));
+}

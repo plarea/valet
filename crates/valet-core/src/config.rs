@@ -1,0 +1,364 @@
+//! Configuration: where it lives, how it is loaded, and the validated model
+//! (`configuration` spec).
+//!
+//! [`load`] reads `valet.toml` and `commands/*.toml` and returns a [`Config`]
+//! or every [`Problem`] found. The file format itself is in [`raw`], which
+//! also generates the JSON Schema ([`schema`]).
+
+mod duration;
+mod keys;
+pub mod raw;
+mod resolve;
+
+use std::collections::BTreeMap;
+use std::ffi::OsStr;
+use std::fmt;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use serde::Serialize;
+use serde_json::{Map, Value};
+
+pub use duration::{DurationError, HumanDuration};
+pub use keys::{KeyChord, KeyChordError, Modifiers};
+
+use crate::item::Icon;
+use crate::template::Template;
+
+/// The main config file name.
+pub const MAIN_FILE: &str = "valet.toml";
+
+/// The directory of extra command files.
+pub const COMMANDS_DIR: &str = "commands";
+
+/// The default launcher hotkey.
+pub const DEFAULT_HOTKEY: &str = "alt+space";
+
+/// The config directory for the given `XDG_CONFIG_HOME` and `HOME` values:
+/// `$XDG_CONFIG_HOME/valet` when it is an absolute path, otherwise
+/// `$HOME/.config/valet`. `None` when neither is usable.
+#[must_use]
+pub fn config_dir_from(xdg_config_home: Option<&OsStr>, home: Option<&OsStr>) -> Option<PathBuf> {
+    if let Some(xdg) = xdg_config_home
+        .map(Path::new)
+        .filter(|path| path.is_absolute())
+    {
+        return Some(xdg.join("valet"));
+    }
+    home.filter(|home| !home.is_empty())
+        .map(|home| Path::new(home).join(".config").join("valet"))
+}
+
+/// The config directory of the current process's environment.
+#[must_use]
+pub fn config_dir() -> Option<PathBuf> {
+    config_dir_from(
+        std::env::var_os("XDG_CONFIG_HOME").as_deref(),
+        std::env::var_os("HOME").as_deref(),
+    )
+}
+
+/// A problem found while loading or validating the configuration.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Problem {
+    /// The file the problem is in.
+    pub file: PathBuf,
+    /// 1-based line, when known.
+    pub line: Option<usize>,
+    /// 1-based column, when known.
+    pub column: Option<usize>,
+    /// What is wrong.
+    pub message: String,
+    /// A likely fix.
+    pub hint: Option<String>,
+}
+
+impl fmt::Display for Problem {
+    /// `file:line:column: error: message`, without the hint.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.file.display())?;
+        if let Some(line) = self.line {
+            write!(f, ":{line}")?;
+            if let Some(column) = self.column {
+                write!(f, ":{column}")?;
+            }
+        }
+        write!(f, ": error: {}", self.message)
+    }
+}
+
+/// A validated configuration.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Config {
+    /// The directory it was loaded from.
+    pub dir: PathBuf,
+    /// The files that were read, `valet.toml` first.
+    pub files: Vec<PathBuf>,
+    /// The launcher hotkey.
+    pub hotkey: KeyChord,
+    /// `[env]`, values unexpanded, arrays joined with `:`.
+    pub env: BTreeMap<String, String>,
+    /// Commands, in file order.
+    pub commands: Vec<Command>,
+    /// Reusable sources by id.
+    pub sources: BTreeMap<String, ExecSource>,
+}
+
+impl Config {
+    /// An empty configuration with default settings.
+    ///
+    /// # Panics
+    ///
+    /// Never: the default hotkey is a valid key chord.
+    #[must_use]
+    pub fn empty(dir: PathBuf) -> Self {
+        Self {
+            dir,
+            files: Vec::new(),
+            hotkey: DEFAULT_HOTKEY.parse().expect("the default hotkey is valid"),
+            env: BTreeMap::new(),
+            commands: Vec::new(),
+            sources: BTreeMap::new(),
+        }
+    }
+
+    /// The command with this id.
+    #[must_use]
+    pub fn command(&self, id: &str) -> Option<&Command> {
+        self.commands.iter().find(|command| command.id == id)
+    }
+}
+
+/// A command shown in the launcher's root list.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Command {
+    /// Unique id.
+    pub id: String,
+    /// Display name.
+    pub name: String,
+    /// Keyword that opens the command directly.
+    pub keyword: Option<String>,
+    /// Global hotkey that opens the command directly.
+    pub hotkey: Option<KeyChord>,
+    /// Icon.
+    pub icon: Option<Icon>,
+    /// Arguments passed to plugins in `VALET_ARGS`.
+    pub args: Map<String, Value>,
+    /// Where its items come from.
+    pub source: Source,
+    /// What can be done with them; at least one, and one bound to `enter`.
+    pub actions: Vec<Action>,
+}
+
+/// Where items come from.
+#[derive(Debug, Clone, PartialEq)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "built once per config load; boxing would only add indirection"
+)]
+pub enum Source {
+    /// A built-in source, by name without the `builtin:` prefix.
+    Builtin(String),
+    /// An executable.
+    Exec(ExecSource),
+}
+
+/// A source that runs an executable.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExecSource {
+    /// Id, for reusable sources.
+    pub id: Option<String>,
+    /// Display name, for reusable sources.
+    pub name: Option<String>,
+    /// Program and arguments.
+    pub argv: Vec<Template>,
+    /// Mapping from raw JSON objects to items.
+    pub item: Option<ItemMapping>,
+    /// How long results stay fresh.
+    pub cache: Option<Duration>,
+    /// Run timeout; the protocol default when `None`.
+    pub timeout: Option<Duration>,
+    /// Rerun with each query instead of filtering.
+    pub query: bool,
+}
+
+/// How to build items from raw JSON objects.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ItemMapping {
+    /// Item id template.
+    pub id: Template,
+    /// Title template.
+    pub title: Template,
+    /// Subtitle template.
+    pub subtitle: Option<Template>,
+    /// Keyword templates.
+    pub keywords: Vec<Template>,
+}
+
+/// An action on selected items.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Action {
+    /// Name shown in the action palette.
+    pub name: String,
+    /// Key chords that run it (may be empty: palette only).
+    pub keys: Vec<KeyChord>,
+    /// What it does.
+    pub kind: ActionKind,
+    /// Run timeout; the protocol default when `None`.
+    pub timeout: Option<Duration>,
+}
+
+/// What an action does.
+#[derive(Debug, Clone, PartialEq)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "built once per config load; boxing would only add indirection"
+)]
+pub enum ActionKind {
+    /// Run a built-in action.
+    Builtin {
+        /// Name without the `builtin:` prefix.
+        name: String,
+        /// The value passed to it.
+        with: Option<Template>,
+    },
+    /// Run an executable with the items on stdin.
+    Exec {
+        /// Program and arguments.
+        argv: Vec<Template>,
+        /// Arguments passed in `VALET_ARGS`.
+        args: BTreeMap<String, Template>,
+    },
+    /// Push the items of a source as a new list.
+    Push {
+        /// The source.
+        source: Source,
+        /// Arguments for the source, rendered from the selected item.
+        args: BTreeMap<String, Template>,
+    },
+}
+
+/// One file that was read.
+struct Loaded {
+    path: PathBuf,
+    text: String,
+    file: raw::ConfigFile,
+    is_main: bool,
+}
+
+/// Loads and validates the configuration in `dir`.
+///
+/// A missing directory or `valet.toml` is an empty configuration.
+///
+/// # Errors
+///
+/// Returns every problem found: unreadable files, TOML or format errors (one
+/// per file) and validation errors (all of them).
+pub fn load(dir: &Path) -> Result<Config, Vec<Problem>> {
+    let mut paths = Vec::new();
+    let main = dir.join(MAIN_FILE);
+    if main.is_file() {
+        paths.push((main, true));
+    }
+    let mut problems = Vec::new();
+    let commands_dir = dir.join(COMMANDS_DIR);
+    if commands_dir.is_dir() {
+        match fs::read_dir(&commands_dir) {
+            Ok(entries) => {
+                let mut extra: Vec<PathBuf> = entries
+                    .filter_map(Result::ok)
+                    .map(|entry| entry.path())
+                    .filter(|path| path.extension() == Some(OsStr::new("toml")) && path.is_file())
+                    .collect();
+                extra.sort();
+                paths.extend(extra.into_iter().map(|path| (path, false)));
+            }
+            Err(err) => problems.push(io_problem(&commands_dir, &err)),
+        }
+    }
+
+    let mut loaded = Vec::new();
+    for (path, is_main) in paths {
+        let text = match fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(err) => {
+                problems.push(io_problem(&path, &err));
+                continue;
+            }
+        };
+        match toml::from_str::<raw::ConfigFile>(&text) {
+            Ok(file) => loaded.push(Loaded {
+                path,
+                text,
+                file,
+                is_main,
+            }),
+            Err(err) => problems.push(toml_problem(&path, &text, &err)),
+        }
+    }
+
+    match resolve::resolve(dir.to_path_buf(), &loaded) {
+        Ok(config) if problems.is_empty() => Ok(config),
+        Ok(_) => Err(problems),
+        Err(more) => {
+            problems.extend(more);
+            Err(problems)
+        }
+    }
+}
+
+/// The JSON Schema of a config file.
+///
+/// # Panics
+///
+/// Never: generated schemas always serialize.
+#[must_use]
+pub fn schema() -> Value {
+    serde_json::to_value(schemars::schema_for!(raw::ConfigFile)).expect("schemas serialize")
+}
+
+fn io_problem(path: &Path, err: &std::io::Error) -> Problem {
+    Problem {
+        file: path.to_path_buf(),
+        line: None,
+        column: None,
+        message: format!("could not read: {err}"),
+        hint: None,
+    }
+}
+
+fn toml_problem(path: &Path, text: &str, err: &toml::de::Error) -> Problem {
+    let (line, column) = err.span().map_or((None, None), |span| {
+        let (line, column) = line_column(text, span.start);
+        (Some(line), Some(column))
+    });
+    let message = err.message().trim().to_owned();
+    Problem {
+        file: path.to_path_buf(),
+        line,
+        column,
+        hint: unknown_field_hint(&message),
+        message,
+    }
+}
+
+/// For serde's "unknown field `x`, expected one of `a`, `b`" messages,
+/// suggests the closest expected field.
+fn unknown_field_hint(message: &str) -> Option<String> {
+    let rest = message.strip_prefix("unknown field `")?;
+    let (field, rest) = rest.split_once('`')?;
+    let expected: Vec<&str> = rest.split('`').skip(1).step_by(2).collect();
+    crate::suggest::closest(field, expected).map(|known| format!("did you mean `{known}`?"))
+}
+
+/// 1-based line and column (in characters) of byte `offset` in `text`.
+fn line_column(text: &str, offset: usize) -> (usize, usize) {
+    let before = &text[..offset.min(text.len())];
+    let line = before.matches('\n').count() + 1;
+    let line_start = before.rfind('\n').map_or(0, |index| index + 1);
+    (line, before[line_start..].chars().count() + 1)
+}
+
+#[cfg(test)]
+mod tests;

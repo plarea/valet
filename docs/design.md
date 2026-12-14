@@ -221,7 +221,8 @@ and user-defined pieces mix freely. They are named `builtin:<name>`.
 
 ## 5. Configuration
 
-See [ADR-0005](decisions/0005-layered-configuration.md). Configuration has
+See [ADR-0005](decisions/0005-layered-configuration.md); the full format is in
+[`reference/configuration.md`](reference/configuration.md). Configuration has
 three layers:
 
 1. **Protocol**: anything that speaks §4 works, in any language.

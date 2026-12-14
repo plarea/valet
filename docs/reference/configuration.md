@@ -1,0 +1,145 @@
+# Configuration
+
+Valet is configured in TOML files that you can version with your dotfiles.
+Check them with `valet validate`; the JSON Schema (`valet schema`) gives
+editors completion and inline errors. The exact rules are in
+[`openspec/specs/configuration`](../../openspec/specs/configuration/spec.md).
+
+## Files
+
+```text
+$XDG_CONFIG_HOME/valet/   (default: ~/.config/valet/, on macOS too)
+├── valet.toml            settings, environment, commands, sources
+├── commands/*.toml       more commands and sources, merged in file-name order
+└── bin/                  your plugins; on Valet's PATH
+```
+
+`commands/*.toml` files may contain only `[[command]]` and `[[source]]`.
+A missing `valet.toml` means defaults and no commands.
+
+## Complete example
+
+```toml
+#:schema ./schema.json
+
+[settings]
+hotkey = "alt+space"               # opens the launcher
+
+[env]                              # applied over your login shell environment
+PATH = ["~/.local/share/mise/shims", "$PATH"]
+
+[[command]]
+id = "clipboard"
+name = "Clipboard history"
+hotkey = "cmd+shift+v"
+icon = { symbol = "doc.on.clipboard" }
+source = "builtin:clipboard"
+actions = [
+  { run = "builtin:clipboard.set" },                       # first action: Enter
+  { key = "cmd+enter", run = "builtin:clipboard.paste" },
+]
+
+[[command]]
+id = "plarea-repos"
+name = "Plarea repos"
+keyword = "gh"
+source = { exec = ["plarea-repos"], cache = "1h" }
+actions = [
+  { key = "enter", name = "Open in browser", run = "builtin:open", with = "{{data.url}}" },
+  { key = "cmd+c", name = "Copy SSH clone URL", run = "builtin:copy", with = "{{data.sshUrl}}" },
+  { key = "cmd+p", name = "Pull requests", push = "repo-prs", args = { repo = "plarea/{{title}}" } },
+]
+
+[[source]]                         # reusable and parameterized, used by `push`
+id = "repo-prs"
+name = "Pull requests"
+exec = ["gh", "pr", "list", "-R", "{{args.repo}}", "--json", "number,title,url"]
+item = { id = "{{url}}", title = "#{{number}} {{title}}" }
+```
+
+## `[settings]`
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `hotkey` | `"alt+space"` | Global key chord that opens the launcher |
+
+## `[env]`
+
+Variables for every plugin run, applied over the environment captured from
+your login shell. A value is a string, or an array joined with `:`. `$VAR`
+and `~` are expanded when the environment is resolved.
+
+## `[[command]]`
+
+| Key | Required | Meaning |
+| --- | --- | --- |
+| `id` | yes | Unique; lowercase letters, digits, `-`, `_`, `.` |
+| `name` | yes | Shown in the launcher |
+| `source` | yes | `"builtin:<name>"`, the id of a `[[source]]`, or an inline exec source table |
+| `actions` | yes | At least one action |
+| `keyword` | no | Typing it opens the command directly |
+| `hotkey` | no | Global key chord that opens the command |
+| `icon` | no | `{ symbol = … }`, `{ path = … }`, `{ app = … }` or `{ emoji = … }` |
+| `args` | no | Table passed to plugins as JSON in `VALET_ARGS` |
+
+## Sources
+
+An exec source (inline, or a `[[source]]` with an `id` and optional `name`):
+
+| Key | Meaning |
+| --- | --- |
+| `exec` | Program and arguments, never run through a shell |
+| `item` | Map raw JSON objects to items: `id`, `title`, optional `subtitle`, `keywords` |
+| `cache` | How long results stay fresh, e.g. `"1h"`; stale results show at once and refresh in the background |
+| `timeout` | Default `"10s"` |
+| `query` | `true` to rerun the program on each keystroke instead of filtering its items |
+
+Without `item`, the program must print [items](items.md). With `item`, it may
+print any JSON objects (one per line, or one array), e.g. `gh … --json`.
+
+## Actions
+
+Each action has exactly one of:
+
+| Key | Runs |
+| --- | --- |
+| `run = "builtin:<name>"` | A built-in action; `with` is the value it gets |
+| `exec = [...]` | A program; the selected items arrive on stdin ([protocol](protocol.md)) |
+| `push = "<source>"` | Shows that source's items as a new list; `args` parameterize it |
+
+Optional: `key` (key chord), `name` (shown in the ⌘K palette), `args` (with
+`exec` or `push`), `timeout` (default `"30s"`). Keys must be unique within a
+command. If no action has `key = "enter"`, the first action also runs on
+Enter.
+
+## Templates
+
+`exec`, `with`, `args` and `item` values may contain `{{path}}` placeholders:
+`{{title}}`, `{{data.url}}`, `{{tags[0]}}`. For actions the path refers to
+the selected item; for `item` to the raw JSON object; for sources to
+`{{query}}` and `{{args.<name>}}`. Each `exec` element becomes exactly one
+argument, so spaces and shell characters in values are safe. A placeholder
+with no value is an error rather than an empty string.
+
+## Values
+
+- **Key chords:** modifiers `cmd`, `ctrl`, `alt` (or `opt`), `shift` and one
+  key, joined with `+`: `cmd+shift+v`, `enter`, `cmd+,`, `f5`.
+- **Durations:** `500ms`, `10s`, `5m`, `1h30m`, `2d`.
+
+## Built-ins
+
+Sources: `builtin:apps`, `builtin:clipboard`, `builtin:browser-tabs`.
+
+Actions: `builtin:open`, `builtin:copy`, `builtin:paste`, `builtin:reveal`,
+`builtin:clipboard.set`, `builtin:clipboard.paste`, `builtin:clipboard.delete`,
+`builtin:app.open`, `builtin:app.reveal`, `builtin:app.quit`,
+`builtin:tab.focus`, `builtin:tab.close`, `builtin:reload-environment`.
+
+## Checking a config
+
+```sh
+valet validate            # every problem, with file:line:column and a hint
+valet validate --json     # the same, for scripts and agents
+valet schema > ~/.config/valet/schema.json
+```

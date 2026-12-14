@@ -236,20 +236,19 @@ async fn no_inherited_environment() {
 #[tokio::test]
 async fn first_item_before_exit() {
     let sandbox = Sandbox::new();
-    sandbox.script(
-        "slow",
-        &format!("echo '{ITEM_A}'; sleep 1; echo '{ITEM_B}'"),
-    );
-    let start = Instant::now();
+    let invocation = sandbox.sh(&format!("echo '{ITEM_A}'; sleep 1; echo '{ITEM_B}'"));
     let mut arrivals = Vec::new();
-    let report = run_source(&sandbox.source(&["slow"]), |_| {
-        arrivals.push(start.elapsed());
-    })
-    .await
-    .unwrap();
+    let report = run_source(&invocation, |_| arrivals.push(Instant::now()))
+        .await
+        .unwrap();
     assert_eq!(report.items, 2);
-    assert!(arrivals[0] < Duration::from_millis(700), "{arrivals:?}");
-    assert!(start.elapsed() >= Duration::from_secs(1));
+    // Had the output only been read at exit, both would arrive together.
+    // (Absolute times are not checked: process start can be slow under load.)
+    let gap = arrivals[1] - arrivals[0];
+    assert!(
+        gap >= Duration::from_millis(800),
+        "items arrived {gap:?} apart"
+    );
 }
 
 #[tokio::test]

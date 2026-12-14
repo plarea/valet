@@ -21,6 +21,10 @@
 //! }
 //! ```
 
+pub mod builtins;
+pub mod config;
 pub mod item;
 pub mod jsonl;
 pub mod protocol;
+mod suggest;
+pub mod template;

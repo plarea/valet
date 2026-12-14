@@ -1,0 +1,176 @@
+# configuration Specification
+
+## Purpose
+
+Defines where Valet's configuration lives, its TOML format (settings,
+environment, commands, sources, actions, templates) and how it is validated.
+
+## Requirements
+
+### Requirement: Config location
+
+The config directory SHALL be `$XDG_CONFIG_HOME/valet` when `XDG_CONFIG_HOME` is set to an absolute path, and `~/.config/valet` otherwise, on every platform. The main file SHALL be `valet.toml` in that directory.
+
+#### Scenario: Default location on macOS
+
+- **WHEN** `XDG_CONFIG_HOME` is not set and `HOME` is `/Users/ada`
+- **THEN** the config file is `/Users/ada/.config/valet/valet.toml`
+
+#### Scenario: XDG override
+
+- **WHEN** `XDG_CONFIG_HOME` is `/tmp/cfg`
+- **THEN** the config file is `/tmp/cfg/valet/valet.toml`
+
+### Requirement: Command files
+
+Every `*.toml` file in the `commands/` subdirectory SHALL be loaded in file-name order and its `[[command]]` and `[[source]]` entries merged with those of `valet.toml`. Command files SHALL NOT contain `[settings]` or `[env]`.
+
+#### Scenario: Merged command
+
+- **WHEN** `valet.toml` defines command `clipboard` and `commands/repos.toml` defines command `repos`
+- **THEN** the loaded config has both commands, `clipboard` first
+
+#### Scenario: Settings in a command file
+
+- **WHEN** `commands/repos.toml` contains a `[settings]` table
+- **THEN** validation reports an error at that file and line
+
+### Requirement: Missing config
+
+A missing config directory or `valet.toml` SHALL load as an empty configuration with default settings. A `commands/` directory without `valet.toml` SHALL still be loaded.
+
+#### Scenario: First run
+
+- **WHEN** the config directory does not exist
+- **THEN** loading succeeds with no commands and the default hotkey `alt+space`
+
+### Requirement: Settings
+
+`[settings]` SHALL accept `hotkey`, the key chord that opens the launcher, defaulting to `alt+space`. Unknown keys SHALL be errors.
+
+#### Scenario: Custom hotkey
+
+- **WHEN** `[settings]` has `hotkey = "cmd+shift+space"`
+- **THEN** the launcher hotkey is command, shift and space
+
+### Requirement: Environment table
+
+`[env]` SHALL map variable names to a string or an array of strings. An array SHALL be joined with `:`. Values are kept unexpanded; expansion happens when the environment is resolved.
+
+#### Scenario: PATH as an array
+
+- **WHEN** `[env]` has `PATH = ["~/.local/bin", "$PATH"]`
+- **THEN** the configured value of `PATH` is `~/.local/bin:$PATH`
+
+### Requirement: Commands
+
+A `[[command]]` SHALL have a unique `id` (lowercase letters, digits, `-`, `_` and `.`, starting with a letter or digit), a `name`, a `source` and at least one action, and MAY have a `keyword`, a `hotkey`, an `icon` (same forms as an item icon) and `args` (a table passed to plugins as `VALET_ARGS`).
+
+#### Scenario: Duplicate command id
+
+- **WHEN** two commands, in `valet.toml` line 3 and `commands/a.toml` line 1, both have id `repos`
+- **THEN** validation reports the second as a duplicate and names the first location
+
+#### Scenario: Invalid id
+
+- **WHEN** a command has `id = "My Repos"`
+- **THEN** validation reports that the id may contain only lowercase letters, digits, `-`, `_` and `.`
+
+### Requirement: Sources
+
+A command's `source` SHALL be one of: a built-in name (`builtin:<name>`), the id of a `[[source]]`, or an inline table. An exec source (inline or `[[source]]`) SHALL have an `exec` argument array and MAY have `item` (a mapping from raw JSON objects to items), `cache` (a duration), `timeout` (a duration) and `query` (boolean; the source is rerun with each query).
+
+#### Scenario: Unknown built-in
+
+- **WHEN** a command has `source = "builtin:clipbaord"`
+- **THEN** validation reports an unknown built-in source and suggests `builtin:clipboard`
+
+#### Scenario: Reference to a reusable source
+
+- **WHEN** a command has `source = "repo-prs"` and a `[[source]]` with id `repo-prs` exists
+- **THEN** the command uses that source
+
+#### Scenario: Unknown source id
+
+- **WHEN** a command has `source = "repo-pr"` and only `repo-prs` exists
+- **THEN** validation reports an unknown source and suggests `repo-prs`
+
+### Requirement: Actions
+
+Each action SHALL have exactly one of `run` (a built-in action name), `exec` (an argument array; the selected items go to stdin) or `push` (a source id or built-in source whose items are pushed as a new list), and MAY have `key`, `name`, `with` (only with `run`), `args` (only with `exec` or `push`) and `timeout`. Keys SHALL be unique within a command. If no action has the key `enter`, the first action SHALL be bound to `enter`.
+
+#### Scenario: Two kinds in one action
+
+- **WHEN** an action has both `run` and `exec`
+- **THEN** validation reports that an action must have exactly one of `run`, `exec` or `push`
+
+#### Scenario: Misspelled built-in action
+
+- **WHEN** an action has `run = "builtin:brower.open"`
+- **THEN** validation reports an unknown built-in action, and suggests the closest known name when one is within two edits
+
+#### Scenario: Default enter key
+
+- **WHEN** a command has two actions, the first with `key = "cmd+c"` and the second with no key, and no action has `enter`
+- **THEN** the first action is triggered by both `cmd+c` and `enter`, and the second only from the action palette
+
+#### Scenario: Duplicate key
+
+- **WHEN** two actions of one command both have `key = "cmd+c"`
+- **THEN** validation reports the duplicate key
+
+### Requirement: Templates
+
+Strings in `exec`, `with`, `args` and `item` SHALL be templates: text with `{{path}}` placeholders, where a path is a field name followed by `.field` or `[index]` parts. A template SHALL be rendered against a JSON value; strings are inserted as they are, numbers and booleans as JSON text, and arrays and objects as compact JSON. A placeholder whose path is missing or `null` SHALL make rendering fail with an error naming the path. Each `exec` element SHALL render to exactly one argument.
+
+#### Scenario: Item field in an argument
+
+- **WHEN** `exec = ["open", "{{data.url}}"]` is rendered for an item whose `data.url` is `https://a b`
+- **THEN** the arguments are `open` and `https://a b`
+
+#### Scenario: Missing field
+
+- **WHEN** `with = "{{data.sshUrl}}"` is rendered for an item without `data.sshUrl`
+- **THEN** rendering fails with an error naming `data.sshUrl`
+
+#### Scenario: Malformed template
+
+- **WHEN** an `exec` element is `"{{data.url"`
+- **THEN** validation reports an unclosed placeholder at that line
+
+### Requirement: Durations and key chords
+
+A duration SHALL be one or more `<number><unit>` parts with units `ms`, `s`, `m`, `h` or `d`, e.g. `1h30m`. A key chord SHALL be zero or more of the modifiers `cmd`, `ctrl`, `alt` (or `opt`), `shift`, followed by one key, joined with `+`, case-insensitive.
+
+#### Scenario: Valid values
+
+- **WHEN** a source has `cache = "1h30m"` and an action has `key = "Cmd+Shift+C"`
+- **THEN** the cache lasts 90 minutes and the key is command, shift and `c`
+
+#### Scenario: Invalid key chord
+
+- **WHEN** an action has `key = "cmd+shift"`
+- **THEN** validation reports that the key chord has no key
+
+### Requirement: Validation reports
+
+Validation SHALL report every problem it can find, not only the first. Each problem SHALL name the file, the line and column when known, what is wrong, and a hint when there is a likely fix. Unknown fields SHALL be errors.
+
+#### Scenario: Several problems
+
+- **WHEN** `valet.toml` has an unknown source in one command and a duplicate key in another
+- **THEN** both problems are reported, each with its line
+
+#### Scenario: Unknown field
+
+- **WHEN** a command has a field `hotky`
+- **THEN** validation reports an unknown field `hotky` at its line
+
+### Requirement: JSON Schema
+
+Valet SHALL provide a JSON Schema describing the config file format, with a description on every field, generated from the same definitions the loader uses.
+
+#### Scenario: Schema covers commands
+
+- **WHEN** the schema is generated
+- **THEN** it describes the `command` array with its `id`, `name`, `source` and `actions` fields

@@ -1,0 +1,526 @@
+//! Semantic validation: turns parsed files into a [`Config`], resolving
+//! references and collecting every problem.
+
+use std::collections::{BTreeMap, HashMap};
+use std::ops::Range;
+use std::path::PathBuf;
+
+use super::raw::{self, ActionDef, EnvValue, ExecSourceDef, SourceDef, SourceRef};
+use super::{
+    Action, ActionKind, Command, Config, ExecSource, ItemMapping, KeyChord, Loaded, Problem,
+    Source, line_column,
+};
+use crate::builtins::{self, Kind, PREFIX};
+use crate::suggest::closest;
+
+/// Collects problems with locations in the loaded files.
+struct Checker<'a> {
+    files: &'a [Loaded],
+    problems: Vec<Problem>,
+}
+
+impl Checker<'_> {
+    fn report(&mut self, file: usize, span: &Range<usize>, message: String, hint: Option<String>) {
+        let loaded = &self.files[file];
+        let (line, column) = line_column(&loaded.text, span.start);
+        self.problems.push(Problem {
+            file: loaded.path.clone(),
+            line: Some(line),
+            column: Some(column),
+            message,
+            hint,
+        });
+    }
+
+    fn location(&self, file: usize, span: &Range<usize>) -> String {
+        let loaded = &self.files[file];
+        let (line, _) = line_column(&loaded.text, span.start);
+        format!("{}:{line}", loaded.path.display())
+    }
+}
+
+fn valid_id(id: &str) -> bool {
+    let mut chars = id.chars();
+    chars
+        .next()
+        .is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && chars
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '_' | '.'))
+}
+
+const ID_RULE: &str = "ids may contain only lowercase letters, digits, `-`, `_` and `.`, and start with a letter or digit";
+
+pub(super) fn resolve(dir: PathBuf, files: &[Loaded]) -> Result<Config, Vec<Problem>> {
+    let mut check = Checker {
+        files,
+        problems: Vec::new(),
+    };
+    let mut config = Config::empty(dir);
+    config.files = files.iter().map(|file| file.path.clone()).collect();
+    resolve_main_tables(&mut check, &mut config);
+    let source_ids = resolve_sources(&mut check, &mut config);
+    resolve_commands(&mut check, &mut config, &source_ids);
+    if check.problems.is_empty() {
+        Ok(config)
+    } else {
+        Err(check.problems)
+    }
+}
+
+/// `[settings]` and `[env]`, which only valet.toml may contain.
+fn resolve_main_tables(check: &mut Checker<'_>, config: &mut Config) {
+    let files = check.files;
+    for (index, loaded) in files.iter().enumerate() {
+        if let Some(settings) = &loaded.file.settings {
+            if loaded.is_main {
+                if let Some(hotkey) = &settings.get_ref().hotkey {
+                    config.hotkey = hotkey.clone();
+                }
+            } else {
+                check.report(
+                    index,
+                    &settings.span(),
+                    "`[settings]` is only allowed in valet.toml".to_owned(),
+                    Some("move it to valet.toml".to_owned()),
+                );
+            }
+        }
+        if let Some(env) = &loaded.file.env {
+            if loaded.is_main {
+                config.env = env
+                    .get_ref()
+                    .iter()
+                    .map(|(name, value)| {
+                        let value = match value {
+                            EnvValue::One(value) => value.clone(),
+                            EnvValue::Many(parts) => parts.join(":"),
+                        };
+                        (name.clone(), value)
+                    })
+                    .collect();
+            } else {
+                check.report(
+                    index,
+                    &env.span(),
+                    "`[env]` is only allowed in valet.toml".to_owned(),
+                    Some("move it to valet.toml".to_owned()),
+                );
+            }
+        }
+    }
+}
+
+/// Reusable sources; returns their ids, sorted, for suggestions.
+fn resolve_sources<'a>(check: &mut Checker<'a>, config: &mut Config) -> Vec<&'a str> {
+    let files = check.files;
+    let mut source_defs: HashMap<&str, (usize, &SourceDef)> = HashMap::new();
+    for (index, loaded) in files.iter().enumerate() {
+        for def in &loaded.file.sources {
+            let id = def.id.get_ref().as_str();
+            if !valid_id(id) {
+                check.report(
+                    index,
+                    &def.id.span(),
+                    format!("invalid source id `{id}`"),
+                    Some(ID_RULE.to_owned()),
+                );
+            }
+            if let Some((first_file, first)) = source_defs.get(id) {
+                let first = check.location(*first_file, &first.id.span());
+                check.report(
+                    index,
+                    &def.id.span(),
+                    format!("duplicate source id `{id}`; first defined at {first}"),
+                    None,
+                );
+                continue;
+            }
+            source_defs.insert(id, (index, def));
+            check_exec(check, index, &def.id.span(), &def.exec);
+            config.sources.insert(id.to_owned(), exec_source(def));
+        }
+    }
+    let mut ids: Vec<&str> = source_defs.keys().copied().collect();
+    ids.sort_unstable();
+    ids
+}
+
+/// Where something was first seen: file index and span.
+type Seen = (usize, Range<usize>);
+
+/// Ids, keywords and hotkeys already used by earlier commands.
+#[derive(Default)]
+struct Used<'a> {
+    ids: HashMap<&'a str, Seen>,
+    keywords: HashMap<&'a str, Seen>,
+    hotkeys: HashMap<KeyChord, Seen>,
+}
+
+fn resolve_commands(check: &mut Checker<'_>, config: &mut Config, source_ids: &[&str]) {
+    let files = check.files;
+    let mut used = Used::default();
+    for (index, loaded) in files.iter().enumerate() {
+        for def in &loaded.file.commands {
+            check_command_names(check, index, def, &config.hotkey, &mut used);
+            let source = match def.source.get_ref() {
+                SourceRef::Name(name) => resolve_source_name(
+                    check,
+                    index,
+                    &def.source.span(),
+                    name,
+                    &config.sources,
+                    source_ids,
+                ),
+                SourceRef::Inline(inline) => {
+                    check_exec(check, index, &def.source.span(), &inline.exec);
+                    Some(Source::Exec(inline_source(inline)))
+                }
+            };
+            let actions = resolve_actions(check, index, def, &config.sources, source_ids);
+            if let Some(source) = source {
+                config.commands.push(Command {
+                    id: def.id.get_ref().clone(),
+                    name: def.name.clone(),
+                    keyword: def
+                        .keyword
+                        .as_ref()
+                        .map(|keyword| keyword.get_ref().clone()),
+                    hotkey: def.hotkey.as_ref().map(|hotkey| hotkey.get_ref().clone()),
+                    icon: def.icon.clone(),
+                    args: def.args.clone().unwrap_or_default(),
+                    source,
+                    actions,
+                });
+            }
+        }
+    }
+}
+
+/// Checks a command's id, keyword and hotkey against the rules and earlier commands.
+fn check_command_names<'a>(
+    check: &mut Checker<'_>,
+    index: usize,
+    def: &'a raw::CommandDef,
+    launcher_hotkey: &KeyChord,
+    used: &mut Used<'a>,
+) {
+    let id = def.id.get_ref().as_str();
+    if !valid_id(id) {
+        check.report(
+            index,
+            &def.id.span(),
+            format!("invalid command id `{id}`"),
+            Some(ID_RULE.to_owned()),
+        );
+    }
+    if let Some((first_file, first_span)) = used.ids.get(id) {
+        let first = check.location(*first_file, first_span);
+        check.report(
+            index,
+            &def.id.span(),
+            format!("duplicate command id `{id}`; first defined at {first}"),
+            None,
+        );
+    } else {
+        used.ids.insert(id, (index, def.id.span()));
+    }
+    if let Some(keyword) = &def.keyword {
+        if let Some((first_file, first_span)) = used.keywords.get(keyword.get_ref().as_str()) {
+            let first = check.location(*first_file, first_span);
+            check.report(
+                index,
+                &keyword.span(),
+                format!("keyword `{}` is already used at {first}", keyword.get_ref()),
+                None,
+            );
+        } else {
+            used.keywords
+                .insert(keyword.get_ref(), (index, keyword.span()));
+        }
+    }
+    if let Some(hotkey) = &def.hotkey {
+        if hotkey.get_ref() == launcher_hotkey {
+            check.report(
+                index,
+                &hotkey.span(),
+                format!("hotkey `{}` is the launcher hotkey", hotkey.get_ref()),
+                None,
+            );
+        } else if let Some((first_file, first_span)) = used.hotkeys.get(hotkey.get_ref()) {
+            let first = check.location(*first_file, first_span);
+            check.report(
+                index,
+                &hotkey.span(),
+                format!("hotkey `{}` is already used at {first}", hotkey.get_ref()),
+                None,
+            );
+        } else {
+            used.hotkeys
+                .insert(hotkey.get_ref().clone(), (index, hotkey.span()));
+        }
+    }
+}
+
+fn check_exec(
+    check: &mut Checker<'_>,
+    file: usize,
+    span: &Range<usize>,
+    exec: &[crate::template::Template],
+) {
+    if exec.is_empty() {
+        check.report(
+            file,
+            span,
+            "`exec` must contain at least the program to run".to_owned(),
+            Some(r#"for example exec = ["my-source", "--json"]"#.to_owned()),
+        );
+    }
+}
+
+fn exec_source(def: &SourceDef) -> ExecSource {
+    ExecSource {
+        id: Some(def.id.get_ref().clone()),
+        name: def.name.clone(),
+        argv: def.exec.clone(),
+        item: def.item.as_ref().map(item_mapping),
+        cache: def.cache.map(|d| d.0),
+        timeout: def.timeout.map(|d| d.0),
+        query: def.query,
+    }
+}
+
+fn inline_source(def: &ExecSourceDef) -> ExecSource {
+    ExecSource {
+        id: None,
+        name: None,
+        argv: def.exec.clone(),
+        item: def.item.as_ref().map(item_mapping),
+        cache: def.cache.map(|d| d.0),
+        timeout: def.timeout.map(|d| d.0),
+        query: def.query,
+    }
+}
+
+fn item_mapping(def: &raw::ItemMappingDef) -> ItemMapping {
+    ItemMapping {
+        id: def.id.clone(),
+        title: def.title.clone(),
+        subtitle: def.subtitle.clone(),
+        keywords: def.keywords.clone(),
+    }
+}
+
+fn resolve_source_name(
+    check: &mut Checker<'_>,
+    file: usize,
+    span: &Range<usize>,
+    name: &str,
+    sources: &BTreeMap<String, ExecSource>,
+    source_ids: &[&str],
+) -> Option<Source> {
+    if let Some(builtin) = name.strip_prefix(PREFIX) {
+        if builtins::find(builtin, Kind::Source).is_some() {
+            return Some(Source::Builtin(builtin.to_owned()));
+        }
+        let hint = closest(builtin, builtins::names(Kind::Source))
+            .map(|known| format!("did you mean `{PREFIX}{known}`?"))
+            .or_else(|| Some(format!("built-in sources: {}", prefixed(Kind::Source))));
+        check.report(
+            file,
+            span,
+            format!("unknown built-in source `{name}`"),
+            hint,
+        );
+        return None;
+    }
+    if let Some(source) = sources.get(name) {
+        return Some(Source::Exec(source.clone()));
+    }
+    let hint = if builtins::find(name, Kind::Source).is_some() {
+        Some(format!("did you mean `{PREFIX}{name}`?"))
+    } else {
+        closest(name, source_ids.iter().copied()).map(|known| format!("did you mean `{known}`?"))
+    };
+    check.report(
+        file,
+        span,
+        format!("unknown source `{name}`; it is neither a built-in (`{PREFIX}…`) nor the id of a [[source]]"),
+        hint,
+    );
+    None
+}
+
+fn prefixed(kind: Kind) -> String {
+    builtins::names(kind)
+        .map(|name| format!("`{PREFIX}{name}`"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn resolve_actions(
+    check: &mut Checker<'_>,
+    file: usize,
+    command: &raw::CommandDef,
+    sources: &BTreeMap<String, ExecSource>,
+    source_ids: &[&str],
+) -> Vec<Action> {
+    if command.actions.is_empty() {
+        check.report(
+            file,
+            &command.id.span(),
+            format!("command `{}` has no actions", command.id.get_ref()),
+            Some(r#"add one, e.g. actions = [{ run = "builtin:open" }]"#.to_owned()),
+        );
+        return Vec::new();
+    }
+    let mut actions = Vec::new();
+    let mut keys: HashMap<KeyChord, Range<usize>> = HashMap::new();
+    for spanned in &command.actions {
+        let span = spanned.span();
+        let def: &ActionDef = spanned.get_ref();
+        if let Some(key) = &def.key {
+            if keys.contains_key(key.get_ref()) {
+                check.report(
+                    file,
+                    &key.span(),
+                    format!(
+                        "key `{}` is used by another action of this command",
+                        key.get_ref()
+                    ),
+                    None,
+                );
+            } else {
+                keys.insert(key.get_ref().clone(), key.span());
+            }
+        }
+        if let Some(action) = resolve_action(check, file, &span, def, sources, source_ids) {
+            actions.push(action);
+        }
+    }
+    let enter = KeyChord::enter();
+    if !keys.contains_key(&enter)
+        && let Some(first) = actions.first_mut()
+    {
+        first.keys.push(enter);
+    }
+    actions
+}
+
+fn resolve_action(
+    check: &mut Checker<'_>,
+    file: usize,
+    span: &Range<usize>,
+    def: &ActionDef,
+    sources: &BTreeMap<String, ExecSource>,
+    source_ids: &[&str],
+) -> Option<Action> {
+    let kinds = [def.run.is_some(), def.exec.is_some(), def.push.is_some()];
+    if kinds.iter().filter(|set| **set).count() != 1 {
+        check.report(
+            file,
+            span,
+            "an action must have exactly one of `run`, `exec` or `push`".to_owned(),
+            Some(
+                "`run` a built-in, `exec` a program, or `push` a source's items as a new list"
+                    .to_owned(),
+            ),
+        );
+        return None;
+    }
+    if def.with.is_some() && def.run.is_none() {
+        check.report(
+            file,
+            span,
+            "`with` is only allowed with `run`".to_owned(),
+            Some("use `args` for `exec` and `push`".to_owned()),
+        );
+    }
+    if def.args.is_some() && def.run.is_some() {
+        check.report(
+            file,
+            span,
+            "`args` is only allowed with `exec` or `push`".to_owned(),
+            Some("use `with` to pass a value to a built-in".to_owned()),
+        );
+    }
+    let args = def.args.clone().unwrap_or_default();
+    let (kind, default_name) = if let Some(run) = &def.run {
+        let builtin = resolve_builtin_action(check, file, run)?;
+        (
+            ActionKind::Builtin {
+                name: builtin.name.to_owned(),
+                with: def.with.clone(),
+            },
+            builtin.title.to_owned(),
+        )
+    } else if let Some(argv) = &def.exec {
+        check_exec(check, file, span, argv);
+        let program = argv
+            .first()
+            .map_or_else(String::new, |program| program.as_str().to_owned());
+        (
+            ActionKind::Exec {
+                argv: argv.clone(),
+                args,
+            },
+            format!("Run {program}"),
+        )
+    } else {
+        let push = def.push.as_ref()?;
+        let source = resolve_source_name(
+            check,
+            file,
+            &push.span(),
+            push.get_ref(),
+            sources,
+            source_ids,
+        )?;
+        let name = match &source {
+            Source::Builtin(name) => builtins::find(name, Kind::Source)
+                .map_or_else(|| name.clone(), |b| b.title.to_owned()),
+            Source::Exec(exec) => exec
+                .name
+                .clone()
+                .or_else(|| exec.id.clone())
+                .unwrap_or_default(),
+        };
+        (ActionKind::Push { source, args }, name)
+    };
+    Some(Action {
+        name: def.name.clone().unwrap_or(default_name),
+        keys: def.key.iter().map(|key| key.get_ref().clone()).collect(),
+        kind,
+        timeout: def.timeout.map(|d| d.0),
+    })
+}
+
+fn resolve_builtin_action(
+    check: &mut Checker<'_>,
+    file: usize,
+    run: &toml::Spanned<String>,
+) -> Option<&'static builtins::Builtin> {
+    let name = run.get_ref();
+    let found = name
+        .strip_prefix(PREFIX)
+        .and_then(|builtin| builtins::find(builtin, Kind::Action));
+    if found.is_none() {
+        let hint = closest(
+            name.strip_prefix(PREFIX).unwrap_or(name),
+            builtins::names(Kind::Action),
+        )
+        .map(|known| format!("did you mean `{PREFIX}{known}`?"))
+        .or_else(|| {
+            Some(format!(
+                "built-in actions: {}; to run a program use `exec`",
+                prefixed(Kind::Action)
+            ))
+        });
+        check.report(
+            file,
+            &run.span(),
+            format!("unknown built-in action `{name}`"),
+            hint,
+        );
+    }
+    found
+}

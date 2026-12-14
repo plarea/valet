@@ -60,7 +60,7 @@ impl<'de> Deserialize<'de> for ItemId {
 
 /// An item's icon. Serialized as an object with exactly one key, e.g.
 /// `{"symbol": "folder"}`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Icon {
     /// An image file.
@@ -113,6 +113,13 @@ impl Item {
             preview: None,
             data: None,
         }
+    }
+}
+
+impl<'de> Deserialize<'de> for Icon {
+    /// Parses the one-key object form, e.g. `{"symbol": "folder"}`.
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        validate::icon(Value::deserialize(deserializer)?).map_err(D::Error::custom)
     }
 }
 
