@@ -11,6 +11,7 @@ use super::{
     Quicklink, Source, line_column,
 };
 use crate::builtins::{self, Kind, PREFIX};
+use crate::item::{Icon, SYMBOLS};
 use crate::suggest::closest;
 
 /// Collects problems with locations in the loaded files.
@@ -225,7 +226,7 @@ fn resolve_commands<'a>(
                         .as_ref()
                         .map(|keyword| keyword.get_ref().clone()),
                     hotkey: def.hotkey.as_ref().map(|hotkey| hotkey.get_ref().clone()),
-                    icon: def.icon.clone(),
+                    icon: resolve_icon(check, index, def.icon.as_ref()),
                     args: def.args.clone().unwrap_or_default(),
                     source,
                     actions,
@@ -366,7 +367,7 @@ fn resolve_quicklinks<'a>(check: &mut Checker<'a>, config: &mut Config, mut used
                 keyword: keyword.to_owned(),
                 name: def.name.clone(),
                 url: def.url.get_ref().clone(),
-                icon: def.icon.clone(),
+                icon: resolve_icon(check, index, def.icon.as_ref()),
                 hotkey: def.hotkey.as_ref().map(|hotkey| hotkey.get_ref().clone()),
             });
         }
@@ -461,6 +462,30 @@ fn resolve_preview(
         argv: preview.get_ref().exec.clone(),
         timeout: preview.get_ref().timeout.map(|d| d.0),
     })
+}
+
+/// The icon, reporting a `symbol` that names none of Valet's icons.
+fn resolve_icon(
+    check: &mut Checker<'_>,
+    file: usize,
+    icon: Option<&toml::Spanned<Icon>>,
+) -> Option<Icon> {
+    let icon = icon?;
+    if let Icon::Symbol(name) = icon.get_ref()
+        && !SYMBOLS.contains(&name.as_str())
+    {
+        let hint = closest(name.as_str(), SYMBOLS).map_or_else(
+            || format!("icons are {}", SYMBOLS.join(", ")),
+            |known| format!("did you mean `{known}`?"),
+        );
+        check.report(
+            file,
+            &icon.span(),
+            format!("unknown icon `{name}`"),
+            Some(hint),
+        );
+    }
+    Some(icon.get_ref().clone())
 }
 
 fn check_exec(

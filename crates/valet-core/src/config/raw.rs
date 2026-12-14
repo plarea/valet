@@ -58,7 +58,8 @@ pub struct QuicklinkDef {
     #[schemars(with = "String")]
     pub url: Spanned<Template>,
     /// Icon shown next to the quicklink.
-    pub icon: Option<Icon>,
+    #[schemars(with = "Option<Icon>")]
+    pub icon: Option<Spanned<Icon>>,
     /// A global hotkey that opens the launcher with `<keyword> ` typed.
     #[schemars(with = "Option<KeyChord>")]
     pub hotkey: Option<Spanned<KeyChord>>,
@@ -115,7 +116,8 @@ pub struct CommandDef {
     #[schemars(with = "Option<KeyChord>")]
     pub hotkey: Option<Spanned<KeyChord>>,
     /// Icon shown next to the command.
-    pub icon: Option<Icon>,
+    #[schemars(with = "Option<Icon>")]
+    pub icon: Option<Spanned<Icon>>,
     /// Arguments passed to plugins as JSON in `VALET_ARGS`.
     pub args: Option<Map<String, Value>>,
     /// Where items come from: `builtin:<name>`, the id of a `[[source]]`, or

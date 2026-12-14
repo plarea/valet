@@ -810,3 +810,33 @@ actions = [{ run = "builtin:open" }]
     )]);
     assert_eq!(problem.line, Some(6), "{problem:?}");
 }
+
+#[test]
+fn icon_names() {
+    let config = load_ok(&[(
+        "valet.toml",
+        "[[quicklink]]\nkeyword = \"npm\"\nname = \"npm\"\nurl = \"https://npmjs.com\"\nicon = { symbol = \"search\" }\n",
+    )]);
+    assert_eq!(
+        config.quicklinks[0].icon,
+        Some(crate::item::Icon::Symbol("search".to_owned()))
+    );
+    let problem = one_problem(&[(
+        "valet.toml",
+        r#"
+[[command]]
+id = "files"
+name = "Files"
+icon = { symbol = "folders" }
+action = { run = "builtin:open", with = "~" }
+"#,
+    )]);
+    assert_eq!(problem.message, "unknown icon `folders`");
+    assert_eq!(problem.line, Some(5), "{problem:?}");
+    assert_eq!(problem.hint.as_deref(), Some("did you mean `folder`?"));
+    let problem = one_problem(&[(
+        "valet.toml",
+        "[[quicklink]]\nkeyword = \"c\"\nname = \"C\"\nurl = \"https://c.test\"\nicon = { symbol = \"doc.on.clipboard\" }\n",
+    )]);
+    assert_eq!(problem.message, "unknown icon `doc.on.clipboard`");
+}

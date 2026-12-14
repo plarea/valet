@@ -293,6 +293,11 @@ fn root_sections(rows: Vec<Row>, labels: &[&str]) -> Vec<Section> {
     sections
 }
 
+/// The default icon of a quicklink that searches.
+pub(super) const SEARCH_ICON: &str = "search";
+/// The default icon of a quicklink without `{{query}}`.
+pub(super) const BOOKMARK_ICON: &str = "globe";
+
 /// A quicklink row; `term` is set when the root query is its keyword search.
 fn quicklink_row(link: &Quicklink, term: Option<&str>, ranked: &crate::ranking::Ranked) -> Row {
     let (title, subtitle) = match term {
@@ -311,9 +316,9 @@ fn quicklink_row(link: &Quicklink, term: Option<&str>, ranked: &crate::ranking::
         None => (link.name.clone(), link.url_for("")),
     };
     let default = if link.takes_query() {
-        "search"
+        SEARCH_ICON
     } else {
-        "globe"
+        BOOKMARK_ICON
     };
     Row {
         id: link.frecency_id(),

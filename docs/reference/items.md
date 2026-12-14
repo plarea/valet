@@ -43,10 +43,16 @@ non-empty string:
 
 | Key | Example | Shows |
 | --- | --- | --- |
-| `path` | `{"path": "/path/to/icon.png"}` | An image file |
+| `path` | `{"path": "/path/to/icon.png"}` | A file. The launcher shows a generic file icon for now, not the image |
 | `app` | `{"app": "com.apple.Safari"}` | An app's icon, by bundle identifier or path |
-| `symbol` | `{"symbol": "doc.on.clipboard"}` | A system symbol (SF Symbols on macOS) |
+| `symbol` | `{"symbol": "folder"}` | One of Valet's icons, listed below |
 | `emoji` | `{"emoji": "🎉"}` | An emoji or short text |
+
+Valet's icons are `app`, `apps`, `chevron`, `clipboard`, `clock`, `command`,
+`eye-off`, `file`, `folder`, `globe`, `pr`, `reload`, `repo`, `search`,
+`spinner`, `tabs` and `warning`. In the configuration, any other `symbol` is
+a validation error. In a plugin's items it is accepted, and the row shows its
+default icon.
 
 ## Previews
 

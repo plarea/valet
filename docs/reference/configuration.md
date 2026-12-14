@@ -32,7 +32,7 @@ PATH = ["~/.local/share/mise/shims", "$PATH"]
 id = "clipboard"
 name = "Clipboard history"
 hotkey = "cmd+shift+v"
-icon = { symbol = "doc.on.clipboard" }
+icon = { symbol = "clipboard" }
 source = "builtin:clipboard"
 actions = [
   { run = "builtin:clipboard.set" },                       # first action: Enter
@@ -86,7 +86,7 @@ and `~` are expanded when the environment is resolved.
 | `action` | one of `source`, `action` | One action (`run` or `exec`) that Enter runs directly from root search; see below |
 | `keyword` | no (not with `action`) | Typing it opens the command directly |
 | `hotkey` | no | Global key chord that opens the command (or runs its `action`) |
-| `icon` | no | `{ symbol = … }`, `{ path = … }`, `{ app = … }` or `{ emoji = … }` |
+| `icon` | no | `{ symbol = … }` (one of [Valet's icons](items.md#icons); others are a validation error), `{ path = … }`, `{ app = … }` or `{ emoji = … }` |
 | `args` | no | Table passed to plugins as JSON in `VALET_ARGS` |
 | `preview` | no (only with `source`) | `{ exec = [...], timeout = "5s" }`: a program that previews the selected item; see [preview programs](protocol.md#preview-programs). Its templates refer to the item's fields, like an action's |
 

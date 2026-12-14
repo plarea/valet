@@ -67,11 +67,35 @@ pub enum Icon {
     Path(PathBuf),
     /// An application, by bundle identifier or path; shows the app's icon.
     App(String),
-    /// A system symbol name (SF Symbols on macOS).
+    /// The name of one of Valet's icons ([`SYMBOLS`]). Items may name any
+    /// symbol; an unknown one is drawn as the row's default icon.
     Symbol(String),
     /// An emoji or other short text.
     Emoji(String),
 }
+
+/// The names of Valet's icons, the values `symbol` may take in the
+/// configuration. The launcher draws each one (`ui/icons.js`); a test keeps
+/// the two lists identical.
+pub const SYMBOLS: [&str; 17] = [
+    "app",
+    "apps",
+    "chevron",
+    "clipboard",
+    "clock",
+    "command",
+    "eye-off",
+    "file",
+    "folder",
+    "globe",
+    "pr",
+    "reload",
+    "repo",
+    "search",
+    "spinner",
+    "tabs",
+    "warning",
+];
 
 /// A structured result passed between sources, the launcher and actions.
 ///

@@ -1692,3 +1692,10 @@ fn details_rows_under_a_failure() {
         ("Repository", "plarea/eval-harness")
     );
 }
+
+#[test]
+fn quicklink_default_icons_are_valet_icons() {
+    for name in [super::view::SEARCH_ICON, super::view::BOOKMARK_ICON] {
+        assert!(crate::item::SYMBOLS.contains(&name), "{name}");
+    }
+}

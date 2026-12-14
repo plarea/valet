@@ -75,3 +75,23 @@ fn cookbook_recipes_are_valid() {
         );
     }
 }
+
+#[test]
+fn items_doc_lists_every_icon() {
+    let text = doc("items.md");
+    let start = text.find("Valet's icons are ").expect("icon list") + "Valet's icons are ".len();
+    let end = start + text[start..].find('.').unwrap();
+    let mut listed: Vec<String> = text[start..end]
+        .split(['`'])
+        .skip(1)
+        .step_by(2)
+        .map(str::to_owned)
+        .collect();
+    listed.sort();
+    let mut known: Vec<String> = valet_core::item::SYMBOLS
+        .iter()
+        .map(|name| (*name).to_owned())
+        .collect();
+    known.sort();
+    assert_eq!(listed, known);
+}
