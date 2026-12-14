@@ -43,6 +43,7 @@ pub fn register(app: &AppHandle) {
         }
     }
     if !failed.is_empty() {
+        eprintln!("valet: couldn’t register hotkeys: {}", failed.join("; "));
         let mut engine = state.lock();
         engine.session.notify(
             NoticeKind::Error,
@@ -90,6 +91,8 @@ fn key_code(key: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use tauri_plugin_global_shortcut::Shortcut;
+
     use super::accelerator;
 
     #[test]
@@ -101,6 +104,22 @@ mod tests {
             ("cmd+up", "super+ArrowUp"),
         ] {
             assert_eq!(accelerator(&chord.parse().unwrap()), expected);
+        }
+    }
+
+    #[test]
+    fn the_plugin_accepts_accelerators() {
+        for chord in [
+            "alt+space",
+            "cmd+shift+v",
+            "ctrl+1",
+            "cmd+up",
+            "ctrl+alt+f5",
+            "cmd+,",
+            "cmd+enter",
+        ] {
+            let text = accelerator(&chord.parse().unwrap());
+            assert!(text.parse::<Shortcut>().is_ok(), "{chord} → {text}");
         }
     }
 }

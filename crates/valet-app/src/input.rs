@@ -95,6 +95,9 @@ pub async fn input(app: AppHandle, state: State<'_, AppState>, input: Input) -> 
     reason = "Tauri commands take their arguments by value"
 )]
 pub fn view(state: State<'_, AppState>) -> View {
+    if cfg!(debug_assertions) {
+        eprintln!("valet: the frontend asked for its first view");
+    }
     state.lock().session.view(unix_now())
 }
 

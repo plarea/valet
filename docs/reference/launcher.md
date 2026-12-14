@@ -11,7 +11,8 @@ cargo run -p valet-app
 
 It reads the same configuration as the CLI (see [configuration](configuration.md)),
 reloads it within a second of a change, and keeps the last valid one when an
-edit has problems (run `valet validate`). There is no app bundle yet.
+edit has problems (run `valet validate`). There is no app bundle yet. In debug
+builds, `VALET_SHOW_ON_START=1` shows the panel at startup.
 
 ## Keys
 
