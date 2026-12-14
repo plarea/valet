@@ -81,7 +81,9 @@ pub struct CommandDef {
     #[schemars(with = "SourceRefSchema")]
     pub source: Spanned<SourceRef>,
     /// What can be done with the selected items. The first action runs on
-    /// Enter unless another action has `key = "enter"`.
+    /// Enter unless another action has `key = "enter"`. May be omitted when
+    /// the source is a built-in with default actions (e.g. `builtin:apps`).
+    #[serde(default)]
     #[schemars(with = "Vec<ActionDef>")]
     pub actions: Vec<Spanned<ActionDef>>,
 }

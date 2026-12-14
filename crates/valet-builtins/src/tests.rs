@@ -36,6 +36,8 @@ fn setup(code: i32) -> Setup {
     let provider = Provider::with_programs(Programs {
         open: recorder(dir.path(), "open", &log, code),
         copy: recorder(dir.path(), "pbcopy", &log, code),
+        osascript: recorder(dir.path(), "osascript", &log, code),
+        app_dirs: vec![dir.path().join("Applications"), dir.path().join("System")],
     });
     Setup {
         provider,
@@ -117,7 +119,11 @@ async fn unimplemented_builtins() {
         query: None,
         args: serde_json::Map::default(),
     };
-    let failure = s.provider.source("clipboard", request).await.unwrap_err();
+    let failure = s
+        .provider
+        .source("clipboard", request.clone())
+        .await
+        .unwrap_err();
     assert_eq!(failure.summary, "builtin:clipboard is not available yet");
     let none = Provider { programs: None };
     let failure = none.action("open", None, item()).await.unwrap_err();
@@ -136,4 +142,64 @@ async fn nothing_to_act_on() {
         .await
         .unwrap_err();
     assert_eq!(failure.summary, "no item to act on");
+}
+
+fn make_app(root: &Path, relative: &str) {
+    fs::create_dir_all(root.join(relative).join("Contents")).unwrap();
+}
+
+#[tokio::test]
+async fn apps_source_lists_bundles() {
+    let s = setup(0);
+    let root = s.log.parent().unwrap().to_path_buf();
+    make_app(&root, "Applications/Zed.app");
+    make_app(&root, "Applications/calculator.app");
+    make_app(&root, "Applications/Office/Word.app");
+    make_app(&root, "Applications/Office/Notes.txt");
+    make_app(&root, "Applications/Office/Deep/Hidden.app");
+    make_app(&root, "System/Clock.app");
+    fs::write(root.join("Applications/readme.txt"), "").unwrap();
+    let request = valet_core::engine::SourceRequest {
+        command: "apps".into(),
+        query: None,
+        args: serde_json::Map::default(),
+    };
+    let items = s.provider.source("apps", request).await.unwrap();
+    let titles: Vec<&str> = items.iter().map(|item| item.title.as_str()).collect();
+    assert_eq!(titles, ["calculator", "Clock", "Word", "Zed"]);
+    let clock = &items[1];
+    let path = root.join("System/Clock.app").display().to_string();
+    assert_eq!(clock.id.as_str(), path);
+    assert_eq!(
+        clock.subtitle.as_deref(),
+        Some(root.join("System").to_str().unwrap())
+    );
+    assert_eq!(clock.icon, Some(valet_core::item::Icon::App(path.clone())));
+    assert_eq!(clock.data, Some(serde_json::json!({ "path": path })));
+}
+
+#[tokio::test]
+async fn app_actions() {
+    let s = setup(0);
+    let app = vec![Item::new(
+        ItemId::new("/Applications/Notes.app").unwrap(),
+        "Notes",
+    )];
+    s.provider
+        .action("app.open", None, app.clone())
+        .await
+        .unwrap();
+    s.provider
+        .action("app.reveal", None, app.clone())
+        .await
+        .unwrap();
+    s.provider.action("app.quit", None, app).await.unwrap();
+    assert_eq!(
+        log(&s),
+        concat!(
+            "/Applications/Notes.app|\n",
+            "-R|/Applications/Notes.app|\n",
+            "-e|on run argv|-e|tell application (item 1 of argv) to quit|-e|end run|/Applications/Notes.app|\n",
+        )
+    );
 }

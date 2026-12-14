@@ -1,6 +1,8 @@
 //! Built-in sources and actions for Valet (apps, clipboard, open, copy, …),
 //! implemented on top of the platform's programs and APIs.
 
+mod apps;
+
 use std::path::PathBuf;
 use std::process::Stdio;
 
@@ -16,6 +18,10 @@ pub struct Programs {
     pub open: PathBuf,
     /// Copies stdin to the clipboard (`/usr/bin/pbcopy`).
     pub copy: PathBuf,
+    /// Runs `AppleScript` (`/usr/bin/osascript`); used to quit apps.
+    pub osascript: PathBuf,
+    /// Where `builtin:apps` looks for `.app` bundles.
+    pub app_dirs: Vec<PathBuf>,
 }
 
 impl Programs {
@@ -25,6 +31,8 @@ impl Programs {
         cfg!(target_os = "macos").then(|| Self {
             open: PathBuf::from("/usr/bin/open"),
             copy: PathBuf::from("/usr/bin/pbcopy"),
+            osascript: PathBuf::from("/usr/bin/osascript"),
+            app_dirs: apps::system_dirs(std::env::var_os("HOME").map(PathBuf::from)),
         })
     }
 }
@@ -61,6 +69,10 @@ impl Default for Provider {
 
 fn not_available(name: &str) -> Failure {
     Failure::new(format!("builtin:{name} is not available yet"))
+}
+
+fn unsupported(name: &str) -> Failure {
+    Failure::new(format!("builtin:{name} is not available on this platform"))
 }
 
 /// The value an action works on: `with`, or a field of the first item.
@@ -115,8 +127,15 @@ async fn run(program: PathBuf, args: Vec<String>, stdin: Option<String>) -> Resu
 
 impl Builtins for Provider {
     fn source(&self, name: &str, _: SourceRequest) -> BoxFuture<Result<Vec<Item>, Failure>> {
-        let failure = not_available(name);
-        Box::pin(async move { Err(failure) })
+        let name = name.to_owned();
+        let programs = self.programs.clone();
+        Box::pin(async move {
+            if name != "apps" {
+                return Err(not_available(&name));
+            }
+            let programs = programs.ok_or_else(|| unsupported(&name))?;
+            Ok(apps::list(&programs.app_dirs))
+        })
     }
 
     fn action(
@@ -128,23 +147,26 @@ impl Builtins for Provider {
         let name = name.to_owned();
         let programs = self.programs.clone();
         Box::pin(async move {
-            if !matches!(name.as_str(), "open" | "copy" | "reveal") {
+            if !matches!(
+                name.as_str(),
+                "open" | "copy" | "reveal" | "app.open" | "app.reveal" | "app.quit"
+            ) {
                 return Err(not_available(&name));
             }
-            let Some(programs) = programs else {
-                return Err(Failure::new(format!(
-                    "builtin:{name} is not available on this platform"
-                )));
-            };
+            let programs = programs.ok_or_else(|| unsupported(&name))?;
             let mut outcome = ActionOutcome::close();
             match name.as_str() {
-                "open" => {
+                "open" | "app.open" => {
                     let target = value(with, &items, |item| item.id.as_str())?;
                     run(programs.open, vec![target], None).await?;
                 }
-                "reveal" => {
+                "reveal" | "app.reveal" => {
                     let target = value(with, &items, |item| item.id.as_str())?;
                     run(programs.open, vec!["-R".to_owned(), target], None).await?;
+                }
+                "app.quit" => {
+                    let target = value(with, &items, |item| item.id.as_str())?;
+                    run(programs.osascript, apps::quit_args(target), None).await?;
                 }
                 _ => {
                     let text = value(with, &items, |item| item.title.as_str())?;

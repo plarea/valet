@@ -365,6 +365,12 @@ fn resolve_actions(
     source_ids: &[&str],
 ) -> Vec<Action> {
     if command.actions.is_empty() {
+        if let SourceRef::Name(name) = command.source.get_ref()
+            && let Some(builtin) = name.strip_prefix(PREFIX)
+            && !builtins::default_actions(builtin).is_empty()
+        {
+            return default_actions(builtin);
+        }
         check.report(
             file,
             &command.id.span(),
@@ -404,6 +410,25 @@ fn resolve_actions(
         first.keys.push(enter);
     }
     actions
+}
+
+/// The default actions of built-in source `source`.
+fn default_actions(source: &str) -> Vec<Action> {
+    builtins::default_actions(source)
+        .iter()
+        .filter_map(|default| {
+            let builtin = builtins::find(default.action, Kind::Action)?;
+            Some(Action {
+                name: builtin.title.to_owned(),
+                keys: default.key.parse().ok().into_iter().collect(),
+                kind: ActionKind::Builtin {
+                    name: builtin.name.to_owned(),
+                    with: None,
+                },
+                timeout: None,
+            })
+        })
+        .collect()
 }
 
 fn resolve_action(

@@ -443,7 +443,7 @@ fn several_problems() {
 fn command_without_actions() {
     let problem = one_problem(&[(
         "valet.toml",
-        "[[command]]\nid = \"a\"\nname = \"A\"\nsource = \"builtin:apps\"\nactions = []\n",
+        "[[command]]\nid = \"a\"\nname = \"A\"\nsource = \"builtin:clipboard\"\n",
     )]);
     assert_eq!(problem.message, "command `a` has no actions");
 }
@@ -500,4 +500,26 @@ fn programs_lists_literal_programs() {
         programs,
         [("gh", "source repo-prs"), ("share", "command a")]
     );
+}
+
+#[test]
+fn builtin_source_default_actions() {
+    let config = load_ok(&[(
+        "valet.toml",
+        r#"
+[[command]]
+id = "apps"
+name = "Apps"
+source = "builtin:apps"
+"#,
+    )]);
+    let actions = &config.commands[0].actions;
+    let names: Vec<&str> = actions.iter().map(|action| action.name.as_str()).collect();
+    assert_eq!(names, ["Open", "Reveal in Finder", "Quit"]);
+    assert_eq!(actions[0].keys, [KeyChord::enter()]);
+    assert_eq!(
+        actions[1].keys,
+        ["cmd+shift+f".parse::<KeyChord>().unwrap()]
+    );
+    assert_eq!(actions[2].keys, []);
 }

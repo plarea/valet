@@ -111,6 +111,39 @@ pub const CATALOG: &[Builtin] = &[
     ),
 ];
 
+/// A default action of a built-in source: the built-in action and its key
+/// chord (empty: palette only).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DefaultAction {
+    /// The built-in action, without the prefix.
+    pub action: &'static str,
+    /// Its key chord, e.g. `cmd+shift+f`; empty for none.
+    pub key: &'static str,
+}
+
+/// The actions a command with built-in source `source` gets when it has no
+/// `actions`; empty when the source has none.
+#[must_use]
+pub fn default_actions(source: &str) -> &'static [DefaultAction] {
+    match source {
+        "apps" => &[
+            DefaultAction {
+                action: "app.open",
+                key: "enter",
+            },
+            DefaultAction {
+                action: "app.reveal",
+                key: "cmd+shift+f",
+            },
+            DefaultAction {
+                action: "app.quit",
+                key: "",
+            },
+        ],
+        _ => &[],
+    }
+}
+
 /// Looks up a built-in by name (without the prefix) and kind.
 #[must_use]
 pub fn find(name: &str, kind: Kind) -> Option<&'static Builtin> {
@@ -132,6 +165,27 @@ mod tests {
     use std::collections::HashSet;
 
     use super::*;
+
+    #[test]
+    fn default_actions_are_known_actions_with_valid_keys() {
+        for name in names(Kind::Source) {
+            for default in default_actions(name) {
+                assert!(
+                    find(default.action, Kind::Action).is_some(),
+                    "{}",
+                    default.action
+                );
+                if !default.key.is_empty() {
+                    assert!(
+                        default.key.parse::<crate::config::KeyChord>().is_ok(),
+                        "{}",
+                        default.key
+                    );
+                }
+            }
+        }
+        assert_eq!(default_actions("apps").len(), 3);
+    }
 
     #[test]
     fn names_are_unique_per_kind_and_well_formed() {

@@ -76,7 +76,7 @@ and `~` are expanded when the environment is resolved.
 | `id` | yes | Unique; lowercase letters, digits, `-`, `_`, `.` |
 | `name` | yes | Shown in the launcher |
 | `source` | yes | `"builtin:<name>"`, the id of a `[[source]]`, or an inline exec source table |
-| `actions` | yes | At least one action |
+| `actions` | yes, unless the source is a built-in with defaults | At least one action |
 | `keyword` | no | Typing it opens the command directly |
 | `hotkey` | no | Global key chord that opens the command |
 | `icon` | no | `{ symbol = … }`, `{ path = … }`, `{ app = … }` or `{ emoji = … }` |
@@ -135,6 +135,25 @@ Actions: `builtin:open`, `builtin:copy`, `builtin:paste`, `builtin:reveal`,
 `builtin:clipboard.set`, `builtin:clipboard.paste`, `builtin:clipboard.delete`,
 `builtin:app.open`, `builtin:app.reveal`, `builtin:app.quit`,
 `builtin:tab.focus`, `builtin:tab.close`, `builtin:reload-environment`.
+
+Implemented so far: `builtin:apps`, `builtin:open`, `builtin:copy`,
+`builtin:reveal`, `builtin:app.open`, `builtin:app.reveal`, `builtin:app.quit`
+and `builtin:reload-environment`; the others fail with "not available yet".
+`valet list sources` and `valet list actions` describe each one.
+
+`builtin:apps` lists the `.app` bundles in `/Applications`,
+`/System/Applications` (and their `Utilities` folders), `~/Applications` and
+the folders directly inside `/Applications`. A command with this source may
+leave out `actions` and gets Open (↵, or brings a running app forward), Reveal
+in Finder (⌘⇧F) and Quit (action palette):
+
+```toml
+[[command]]
+id = "apps"
+name = "Applications"
+keyword = "a"
+source = "builtin:apps"
+```
 
 ## Checking a config
 
