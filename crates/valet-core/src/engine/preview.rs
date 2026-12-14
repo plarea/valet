@@ -1,6 +1,7 @@
 //! The details pane: when it shows, running preview programs for the
 //! selection, and what it shows (`preview-pane` spec, design D3, D4).
 
+use std::collections::HashSet;
 use std::path::Path;
 
 use serde_json::{Map, Value};
@@ -11,7 +12,35 @@ use super::{Effect, Failure, FrameId, PREVIEW_DELAY, PreviewRun, SourceState};
 use crate::config::PreviewProgram;
 use crate::item::Item;
 use crate::preview::{Body, Preview, image_url, markdown_html};
-use crate::protocol::{Context, Invocation};
+use crate::protocol::Invocation;
+
+/// The details pane's state that outlives a frame.
+#[derive(Debug, Clone)]
+pub(super) struct PreviewState {
+    /// Whether the pane is shown in lists that can preview (⌘Y).
+    shown: bool,
+    /// The preview run in progress: its frame and item id.
+    running: Option<(FrameId, String)>,
+    /// Commands whose lists have had items with a `preview`, so they open
+    /// with the pane before their items arrive.
+    remembered: HashSet<String>,
+}
+
+impl PreviewState {
+    /// The state at startup; `shown` is the `preview` setting.
+    pub(super) fn new(shown: bool) -> Self {
+        Self {
+            shown,
+            running: None,
+            remembered: HashSet::new(),
+        }
+    }
+
+    /// Forgets the run in progress; true if there was one to cancel.
+    pub(super) fn stop(&mut self) -> bool {
+        self.running.take().is_some()
+    }
+}
 
 /// A preview program's result for one item.
 #[derive(Debug, Clone, PartialEq)]
@@ -51,7 +80,7 @@ impl Session {
                 && frame
                     .kind
                     .command()
-                    .is_some_and(|command| self.previewing.contains(command)))
+                    .is_some_and(|command| self.preview.remembered.contains(command)))
     }
 
     /// Remembers that `frame`'s command lists items with previews.
@@ -60,22 +89,22 @@ impl Session {
             return;
         };
         if let Some(command) = target.kind.command()
-            && !self.previewing.contains(command)
+            && !self.preview.remembered.contains(command)
             && target.items.iter().any(|item| item.preview.is_some())
         {
-            self.previewing.insert(command.to_owned());
+            self.preview.remembered.insert(command.to_owned());
         }
     }
 
     /// Whether the details pane is shown.
     #[must_use]
     pub fn preview_shown(&self) -> bool {
-        self.preview_on && self.can_preview()
+        self.preview.shown && self.can_preview()
     }
 
     /// Shows or hides the details pane (`cmd+y`).
     pub fn toggle_preview(&mut self) -> Vec<Effect> {
-        self.preview_on = !self.preview_on;
+        self.preview.shown = !self.preview.shown;
         self.sync_preview()
     }
 
@@ -86,11 +115,11 @@ impl Session {
         let wanted_key = wanted
             .as_ref()
             .map(|(frame, item)| (*frame, item.id.as_str().to_owned()));
-        if wanted_key == self.preview_run {
+        if wanted_key == self.preview.running {
             return Vec::new();
         }
         let mut effects = Vec::new();
-        if let Some((frame, id)) = self.preview_run.take() {
+        if let Some((frame, id)) = self.preview.running.take() {
             // The cancelled run's item runs again when it is selected again.
             if let Some(target) = self.stack.iter_mut().find(|target| target.id == frame)
                 && target.previews.get(&id) == Some(&PreviewEntry::Loading)
@@ -110,7 +139,7 @@ impl Session {
                 self.top_mut()
                     .previews
                     .insert(id.clone(), PreviewEntry::Loading);
-                self.preview_run = Some((frame, id));
+                self.preview.running = Some((frame, id));
                 effects.push(Effect::RunPreview(PreviewRun {
                     frame,
                     item,
@@ -161,16 +190,8 @@ impl Session {
                 .command(&command)
                 .map_or_default(|command| command.args.clone()),
         };
-        let mut invocation = Invocation::preview(
-            rendered,
-            self.env.clone(),
-            Context {
-                cache_dir: self.plugin_cache.as_ref().map(|dir| dir.join(&command)),
-                command,
-                query: None,
-                args,
-            },
-        );
+        let (env, context) = self.plugin_context(&command, args);
+        let mut invocation = Invocation::preview(rendered, env, context);
         if let Some(timeout) = program.timeout {
             invocation.timeout = timeout;
         }
@@ -184,8 +205,8 @@ impl Session {
         item: String,
         result: Result<Map<String, Value>, Failure>,
     ) {
-        if self.preview_run.as_ref() == Some(&(frame, item.clone())) {
-            self.preview_run = None;
+        if self.preview.running.as_ref() == Some(&(frame, item.clone())) {
+            self.preview.running = None;
         }
         if let Some(target) = self.stack.iter_mut().find(|target| target.id == frame) {
             let entry = match result {

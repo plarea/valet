@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use serde_json::{Map, Value, json};
 
-use super::preview::PreviewEntry;
+use super::preview::{PreviewEntry, PreviewState};
 use super::view::{Notice, NoticeKind};
 use super::{
     ActionOutcome, ActionRun, ActionRunKind, CachePolicy, Effect, Event, Failure, FrameId,
@@ -92,8 +92,8 @@ pub(super) struct Palette {
 #[derive(Debug, Clone)]
 pub struct Session {
     pub(super) config: Arc<Config>,
-    pub(super) env: Env,
-    pub(super) plugin_cache: Option<PathBuf>,
+    env: Env,
+    plugin_cache: Option<PathBuf>,
     pub(super) frecency: Frecency,
     pub(super) stack: Vec<Frame>,
     next_id: FrameId,
@@ -102,13 +102,8 @@ pub struct Session {
     actions_in_flight: usize,
     /// The actions of an app selected in root search.
     root_actions: Vec<Action>,
-    /// Whether the details pane is shown in lists that can preview (⌘Y).
-    pub(super) preview_on: bool,
-    /// The preview run in progress: its frame and item id.
-    pub(super) preview_run: Option<(FrameId, String)>,
-    /// Commands whose lists have had items with a `preview`, so they open
-    /// with the pane before their items arrive.
-    pub(super) previewing: std::collections::HashSet<String>,
+    /// The details pane's state across frames.
+    pub(super) preview: PreviewState,
 }
 
 /// A row in root search.
@@ -145,9 +140,7 @@ impl Session {
             notice: None,
             actions_in_flight: 0,
             root_actions: crate::config::default_actions("apps"),
-            preview_on: config_preview,
-            preview_run: None,
-            previewing: std::collections::HashSet::new(),
+            preview: PreviewState::new(config_preview),
         };
         let root = session.new_frame(FrameKind::Root, Vec::new(), String::new());
         session.stack.push(root);
@@ -651,13 +644,25 @@ impl Session {
             .drain(1..)
             .map(|frame| Effect::Cancel { frame: frame.id })
             .collect();
-        if self.preview_run.take().is_some() {
+        if self.preview.stop() {
             effects.push(Effect::CancelPreview);
         }
         self.stack[0].query.clear();
         self.stack[0].selected = 0;
         self.rerank(now);
         effects
+    }
+
+    /// The environment and context of a plugin run for `command`, other
+    /// than a source run.
+    pub(super) fn plugin_context(&self, command: &str, args: Map<String, Value>) -> (Env, Context) {
+        let context = Context {
+            command: command.to_owned(),
+            query: None,
+            args,
+            cache_dir: self.plugin_cache.as_ref().map(|dir| dir.join(command)),
+        };
+        (self.env.clone(), context)
     }
 
     /// Shows `message` as a notice until the next input.
@@ -961,16 +966,8 @@ impl Session {
             ActionKind::Exec { argv, args } => {
                 let rendered = render_all(argv, context, "exec")?;
                 let args = render_args(args, context)?;
-                let mut invocation = Invocation::action(
-                    rendered,
-                    self.env.clone(),
-                    Context {
-                        command: command.to_owned(),
-                        query: None,
-                        args,
-                        cache_dir: self.plugin_cache.as_ref().map(|dir| dir.join(command)),
-                    },
-                );
+                let (env, plugin_context) = self.plugin_context(command, args);
+                let mut invocation = Invocation::action(rendered, env, plugin_context);
                 if let Some(timeout) = action.timeout {
                     invocation.timeout = timeout;
                 }
