@@ -144,9 +144,11 @@ Every built-in in the catalog is implemented on macOS.
 `builtin:paste` and `builtin:clipboard.paste` put the text on the clipboard,
 close the launcher and press ⌘V in the app you were using. That needs the
 Accessibility permission: the first time, macOS asks for it (System Settings →
-Privacy & Security → Accessibility → Valet); until then the text is on the
-clipboard and ⌘V by hand works. Paste works only in the launcher, not from
-`valet run`.
+Privacy & Security → Accessibility); until then the text is on the
+clipboard and ⌘V by hand works. The entry is named after the program that
+started Valet: until Valet ships as an app bundle, that is the terminal you
+ran `cargo run` from. Paste works only in the launcher, not from `valet run`.
+
 `valet list sources` and `valet list actions` describe each one.
 
 `builtin:apps` lists the `.app` bundles in `/Applications`,
@@ -181,7 +183,8 @@ source = "builtin:clipboard"
 by window: Brave by default, or the browser named by `args.browser` ("Google
 Chrome", "Arc", "Microsoft Edge"). A browser that is not running shows no tabs
 and is not launched. The first time, macOS asks whether Valet may control the
-browser (System Settings → Privacy & Security → Automation). Defaults: Switch
+browser (System Settings → Privacy & Security → Automation; the same naming
+caveat as for paste applies). Defaults: Switch
 to tab (↵), Copy URL (⌘C) and Close tab (⌘W).
 
 ```toml

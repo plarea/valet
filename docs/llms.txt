@@ -148,9 +148,11 @@ Every built-in in the catalog is implemented on macOS.
 `builtin:paste` and `builtin:clipboard.paste` put the text on the clipboard,
 close the launcher and press ⌘V in the app you were using. That needs the
 Accessibility permission: the first time, macOS asks for it (System Settings →
-Privacy & Security → Accessibility → Valet); until then the text is on the
-clipboard and ⌘V by hand works. Paste works only in the launcher, not from
-`valet run`.
+Privacy & Security → Accessibility); until then the text is on the
+clipboard and ⌘V by hand works. The entry is named after the program that
+started Valet: until Valet ships as an app bundle, that is the terminal you
+ran `cargo run` from. Paste works only in the launcher, not from `valet run`.
+
 `valet list sources` and `valet list actions` describe each one.
 
 `builtin:apps` lists the `.app` bundles in `/Applications`,
@@ -185,7 +187,8 @@ source = "builtin:clipboard"
 by window: Brave by default, or the browser named by `args.browser` ("Google
 Chrome", "Arc", "Microsoft Edge"). A browser that is not running shows no tabs
 and is not launched. The first time, macOS asks whether Valet may control the
-browser (System Settings → Privacy & Security → Automation). Defaults: Switch
+browser (System Settings → Privacy & Security → Automation; the same naming
+caveat as for paste applies). Defaults: Switch
 to tab (↵), Copy URL (⌘C) and Close tab (⌘W).
 
 ```toml
@@ -267,6 +270,12 @@ with `valet run <id>`. Every block here is loaded by Valet's tests, so it
 stays valid. Scripts are in [`cookbook/bin/`](cookbook/bin/); copy them to
 `~/.config/valet/bin/`, which is on Valet's `PATH`.
 
+Each command can have its own global `hotkey` that opens it directly, from any
+app, so every workflow gets a key of its own. The recipes use `ctrl+alt+<key>`,
+which macOS and most apps leave free; pick any chords you like. `valet
+validate` reports a chord used twice, and the launcher shows a notice if
+another app already owns one.
+
 ## GitHub organisation repos
 
 Needs the [GitHub CLI](https://cli.github.com) (`gh auth login`). Lists the
@@ -279,6 +288,7 @@ Enter opens a pull request.
 id = "plarea-repos"
 name = "Plarea repos"
 keyword = "gh"
+hotkey = "ctrl+alt+g"
 source = { exec = [
   "gh", "repo", "list", "plarea", "--limit", "500",
   "--json", "name,nameWithOwner,description,url,sshUrl",
@@ -309,6 +319,7 @@ open pull requests in every repo of `plarea`.
 id = "plarea-prs"
 name = "Search Plarea pull requests"
 keyword = "pr"
+hotkey = "ctrl+alt+p"
 source = { exec = [
   "gh", "search", "prs", "--owner", "plarea", "--state", "open", "--limit", "50",
   "--json", "number,title,url,repository", "--", "{{query}}",
@@ -330,6 +341,7 @@ Chromium-based browser, change `browser`.
 id = "brave-tabs"
 name = "Brave tabs"
 keyword = "t"
+hotkey = "ctrl+alt+t"
 source = "builtin:browser-tabs"
 args = { browser = "Brave Browser" }
 
@@ -382,6 +394,7 @@ their own.
 id = "apps"
 name = "Applications"
 keyword = "a"
+hotkey = "ctrl+alt+a"
 source = "builtin:apps"
 ```
 
@@ -396,6 +409,7 @@ does this is a source.
 id = "downloads"
 name = "Recent downloads"
 keyword = "dl"
+hotkey = "ctrl+alt+d"
 source = { exec = ["recent-files"] }
 actions = [
   { key = "enter", run = "builtin:open" },

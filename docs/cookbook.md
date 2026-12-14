@@ -6,6 +6,12 @@ with `valet run <id>`. Every block here is loaded by Valet's tests, so it
 stays valid. Scripts are in [`cookbook/bin/`](cookbook/bin/); copy them to
 `~/.config/valet/bin/`, which is on Valet's `PATH`.
 
+Each command can have its own global `hotkey` that opens it directly, from any
+app, so every workflow gets a key of its own. The recipes use `ctrl+alt+<key>`,
+which macOS and most apps leave free; pick any chords you like. `valet
+validate` reports a chord used twice, and the launcher shows a notice if
+another app already owns one.
+
 ## GitHub organisation repos
 
 Needs the [GitHub CLI](https://cli.github.com) (`gh auth login`). Lists the
@@ -18,6 +24,7 @@ Enter opens a pull request.
 id = "plarea-repos"
 name = "Plarea repos"
 keyword = "gh"
+hotkey = "ctrl+alt+g"
 source = { exec = [
   "gh", "repo", "list", "plarea", "--limit", "500",
   "--json", "name,nameWithOwner,description,url,sshUrl",
@@ -48,6 +55,7 @@ open pull requests in every repo of `plarea`.
 id = "plarea-prs"
 name = "Search Plarea pull requests"
 keyword = "pr"
+hotkey = "ctrl+alt+p"
 source = { exec = [
   "gh", "search", "prs", "--owner", "plarea", "--state", "open", "--limit", "50",
   "--json", "number,title,url,repository", "--", "{{query}}",
@@ -69,6 +77,7 @@ Chromium-based browser, change `browser`.
 id = "brave-tabs"
 name = "Brave tabs"
 keyword = "t"
+hotkey = "ctrl+alt+t"
 source = "builtin:browser-tabs"
 args = { browser = "Brave Browser" }
 
@@ -121,6 +130,7 @@ their own.
 id = "apps"
 name = "Applications"
 keyword = "a"
+hotkey = "ctrl+alt+a"
 source = "builtin:apps"
 ```
 
@@ -135,6 +145,7 @@ does this is a source.
 id = "downloads"
 name = "Recent downloads"
 keyword = "dl"
+hotkey = "ctrl+alt+d"
 source = { exec = ["recent-files"] }
 actions = [
   { key = "enter", run = "builtin:open" },

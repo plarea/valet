@@ -585,6 +585,15 @@ action and "notify" is the `notify` directive (plugin protocol), so neither
 needed a built-in. The schema-generated reference became `valet docs
 builtins` (generated from the catalog) plus `valet schema`.
 
+Not done yet from §8–§9: guided Accessibility onboarding (Valet only
+triggers macOS's own prompt) and permission status in `valet doctor`
+(deferred: Accessibility and Automation trust is per process, so the CLI
+cannot report the launcher's). There is no `.app` bundle yet, so macOS
+attributes permissions to the program that started Valet. Verified only by
+tests and fakes, not by hand: pasting into another app, listing and
+controlling a running browser's tabs, clipboard recording in the running
+app, and the launcher's new rows and default keys.
+
 ### Milestone 0: foundation
 
 1. **`bootstrap-workspace`**: Cargo workspace skeleton, `rust-toolchain.toml`,
