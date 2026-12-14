@@ -40,19 +40,22 @@ pub fn fit(app: &AppHandle, split: bool) {
     }
     let Some(window) = window(app) else { return };
     let width = if split { SPLIT_WIDTH } else { WIDTH };
-    let before = window.outer_size().ok();
     if let Err(err) = window.set_size(LogicalSize::new(width, HEIGHT)) {
         eprintln!("valet: cannot resize the launcher: {err}");
         return;
     }
-    if let (Some(before), Ok(after), Ok(position)) =
-        (before, window.outer_size(), window.outer_position())
-    {
-        let shift = (i64::from(after.width) - i64::from(before.width)) / 2;
-        if let Ok(x) = i32::try_from(i64::from(position.x) - shift) {
-            let _ = window.set_position(PhysicalPosition::new(x, position.y));
-        }
-    }
+    // Keep the center: move left (or right) by half the change in width.
+    let (Ok(position), Ok(scale)) = (window.outer_position(), window.scale_factor()) else {
+        return;
+    };
+    let half = (SPLIT_WIDTH - WIDTH) / 2.0 * scale;
+    let shift = if split { -half } else { half };
+    #[allow(
+        clippy::cast_possible_truncation,
+        reason = "a window offset of a few hundred pixels"
+    )]
+    let x = position.x + shift.round() as i32;
+    let _ = window.set_position(PhysicalPosition::new(x, position.y));
 }
 
 /// Hides the launcher and gives focus back to the previous app.

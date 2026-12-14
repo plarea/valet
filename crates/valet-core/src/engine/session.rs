@@ -106,6 +106,9 @@ pub struct Session {
     pub(super) preview_on: bool,
     /// The preview run in progress: its frame and item id.
     pub(super) preview_run: Option<(FrameId, String)>,
+    /// Commands whose lists have had items with a `preview`, so they open
+    /// with the pane before their items arrive.
+    pub(super) previewing: std::collections::HashSet<String>,
 }
 
 /// A row in root search.
@@ -144,6 +147,7 @@ impl Session {
             root_actions: crate::config::default_actions("apps"),
             preview_on: config_preview,
             preview_run: None,
+            previewing: std::collections::HashSet::new(),
         };
         let root = session.new_frame(FrameKind::Root, Vec::new(), String::new());
         session.stack.push(root);
@@ -824,6 +828,7 @@ impl Session {
                         }
                     };
                     self.rerank_id(frame, now);
+                    self.note_previews(frame);
                 }
                 Vec::new()
             }
@@ -846,6 +851,7 @@ impl Session {
                         target.state = SourceState::Streaming;
                     }
                     self.rerank_id(frame, now);
+                    self.note_previews(frame);
                 }
                 Vec::new()
             }

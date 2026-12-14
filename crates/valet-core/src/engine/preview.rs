@@ -7,7 +7,7 @@ use serde_json::{Map, Value};
 
 use super::session::{FrameKind, Session, render_all};
 use super::view::{PreviewBody, PreviewHeader, PreviewPane};
-use super::{Effect, Failure, FrameId, PREVIEW_DELAY, PreviewRun};
+use super::{Effect, Failure, FrameId, PREVIEW_DELAY, PreviewRun, SourceState};
 use crate::config::PreviewProgram;
 use crate::item::Item;
 use crate::preview::{Body, Preview, image_url, markdown_html};
@@ -36,12 +36,35 @@ impl Session {
 
     /// Whether the top frame can show a preview: it is not root search, and
     /// its command has a preview program or one of its items a `preview`.
+    /// While it loads, a command whose items had previews before counts,
+    /// so a list opened by hotkey appears at its final width.
     #[must_use]
     pub fn can_preview(&self) -> bool {
         let frame = self.top();
-        !matches!(frame.kind, FrameKind::Root)
-            && (self.preview_program().is_some()
-                || frame.items.iter().any(|item| item.preview.is_some()))
+        if matches!(frame.kind, FrameKind::Root) {
+            return false;
+        }
+        let loading = matches!(frame.state, SourceState::Loading | SourceState::Streaming);
+        self.preview_program().is_some()
+            || frame.items.iter().any(|item| item.preview.is_some())
+            || (loading
+                && frame
+                    .kind
+                    .command()
+                    .is_some_and(|command| self.previewing.contains(command)))
+    }
+
+    /// Remembers that `frame`'s command lists items with previews.
+    pub(super) fn note_previews(&mut self, frame: FrameId) {
+        let Some(target) = self.stack.iter().find(|target| target.id == frame) else {
+            return;
+        };
+        if let Some(command) = target.kind.command()
+            && !self.previewing.contains(command)
+            && target.items.iter().any(|item| item.preview.is_some())
+        {
+            self.previewing.insert(command.to_owned());
+        }
     }
 
     /// Whether the details pane is shown.

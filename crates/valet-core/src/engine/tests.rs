@@ -1609,3 +1609,35 @@ actions = [{ run = "builtin:open" }]
         })
     );
 }
+
+#[test]
+fn reopened_list_with_inline_previews_starts_wide() {
+    let mut session = session();
+    // Before any items with previews were seen, a loading list is narrow.
+    let effects = session.open_command("repos", "", NOW);
+    assert!(!session.view(NOW).can_preview);
+    let run = source_run(&effects).clone();
+    let items = vec![with_preview(repo("valet"), json!({"text": "readme"}))];
+    session.handle(
+        Event::Items {
+            frame: run.frame,
+            generation: run.generation,
+            items,
+        },
+        NOW,
+    );
+    assert!(session.view(NOW).preview.is_some());
+    session.reset(NOW);
+    // Opened again: the pane is there before the items arrive.
+    session.open_command("repos", "", NOW);
+    let view = session.view(NOW);
+    assert_eq!(view.state, SourceState::Loading);
+    assert!(view.can_preview);
+    assert_eq!(
+        view.preview,
+        Some(PreviewPane::Empty {
+            message: None,
+            meta: Vec::new()
+        })
+    );
+}
