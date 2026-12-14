@@ -18,6 +18,8 @@
 "aqua:rhysd/actionlint" = "1.7.12"
 "github:editorconfig-checker/editorconfig-checker" = "4.0.2"
 "aqua:crate-ci/committed" = "1.1.12"
+# Lints and formats the launcher frontend (ADR-0011).
+"aqua:biomejs/biome" = "2.6.11"
 # OpenSpec CLI (validates specs in `just check`). It is an npm package, so Node is
 # pinned here too; Node is used for nothing else.
 node = "24.24.0"

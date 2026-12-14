@@ -1,0 +1,42 @@
+/* The preview page around the panel: a desktop backdrop and controls. */
+
+html,
+body {
+  overflow: auto;
+  background: #202227;
+}
+
+:root[data-desk="light"] body {
+  background: #dde0e6;
+}
+
+body {
+  padding: 84px 120px;
+  min-height: 100%;
+}
+
+.panel {
+  width: 720px;
+  height: 486px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35);
+}
+
+.dev-controls {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.dev-controls button {
+  height: 26px;
+  border: 1px solid var(--border);
+  background: var(--btn);
+}
+
+.dev-controls button.on {
+  background: var(--sel);
+  color: #fff;
+}

@@ -287,6 +287,27 @@ fn drill_down_and_back() {
 }
 
 #[test]
+fn reset_returns_to_root() {
+    let (mut session, run) = opened_repos();
+    session.set_query("val", NOW);
+    session.key(&chord("cmd+p"), NOW).unwrap();
+    session.toggle_palette();
+    let effects = session.reset(NOW);
+    assert_eq!(effects.len(), 2);
+    assert!(effects.contains(&Effect::Cancel { frame: run.frame }));
+    assert!(session.at_root());
+    assert!(!session.palette_open());
+    let view = session.view(NOW);
+    assert_eq!(view.query, "");
+    assert_eq!(view.selected, Some(0));
+    session.notify(NoticeKind::Error, "1 problem in the configuration");
+    assert_eq!(
+        session.view(NOW).notice.unwrap().message,
+        "1 problem in the configuration"
+    );
+}
+
+#[test]
 fn builtin_action_renders_with() {
     let (mut session, _) = opened_repos();
     let effects = session.key(&chord("cmd+c"), NOW).unwrap();

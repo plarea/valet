@@ -1,3 +1,51 @@
-//! The Valet launcher application.
+//! The Valet launcher application: a Tauri panel around the `valet-core`
+//! engine (ADR-0008, `docs/design.md` §7).
 
-fn main() {}
+mod engine;
+mod hotkeys;
+mod input;
+mod panel;
+mod watch;
+
+use tauri::{Manager, RunEvent, WindowEvent};
+
+fn main() {
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .invoke_handler(tauri::generate_handler![input::input, input::view])
+        .setup(|app| {
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            let handle = app.handle().clone();
+            let state = engine::AppState::start(&handle);
+            app.manage(state);
+            if let Some(window) = app.get_webview_window(panel::LABEL) {
+                #[cfg(target_os = "macos")]
+                if let Err(err) = valet_platform::panel::configure(&window) {
+                    eprintln!("valet: {err}");
+                }
+                let handle = handle.clone();
+                window.on_window_event(move |event| {
+                    if let WindowEvent::Focused(false) = event {
+                        panel::close(&handle);
+                    }
+                });
+            }
+            hotkeys::register(&handle);
+            tauri::async_runtime::spawn(engine::load_environment(handle.clone()));
+            tauri::async_runtime::spawn(watch::watch(handle));
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("Valet failed to start");
+    app.run(|handle, event| {
+        if let RunEvent::ExitRequested { api, code, .. } = event {
+            // Closing the last window must not quit the launcher.
+            if code.is_none() {
+                api.prevent_exit();
+            }
+        } else if let RunEvent::Exit = event {
+            engine::save_frecency(handle);
+        }
+    });
+}

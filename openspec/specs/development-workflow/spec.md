@@ -139,3 +139,14 @@ build and test the platform-independent crates on Linux.
 - **WHEN** a pull request is opened
 - **THEN** CI runs the check command on macOS with the lockfile enforced
 - **AND** CI builds and tests the platform-independent crates on Linux
+
+### Requirement: Frontend checks
+
+`just check` SHALL lint and check the formatting of the launcher frontend
+with Biome, pinned in `mise.toml`, and `just fmt` SHALL format it. The
+frontend SHALL have no package manager manifest.
+
+#### Scenario: Unformatted CSS
+
+- **WHEN** a frontend file is not formatted
+- **THEN** `just fmt-check` fails and `just fmt` fixes it

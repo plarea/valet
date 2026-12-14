@@ -1,0 +1,124 @@
+# launcher-ui Specification
+
+## Purpose
+
+The launcher panel on macOS: how it appears, what it shows, and how keyboard
+and mouse input reach the engine.
+
+## Requirements
+
+### Requirement: Panel window
+
+The launcher SHALL be a single borderless, transparent window 720 points wide
+with 14-point rounded corners and a native vibrancy background, centered
+horizontally in the upper part of the active screen, above other windows,
+on all Spaces including over full-screen apps. Valet SHALL NOT show a Dock
+icon. The window SHALL start hidden.
+
+#### Scenario: Over a full-screen app
+
+- **WHEN** a full-screen app is in front and the launcher hotkey is pressed
+- **THEN** the panel appears over it on the same Space
+
+### Requirement: Hotkeys
+
+The launcher hotkey (`settings.hotkey`, default `alt+space`) SHALL show the
+panel at the root list, or hide it when it is visible and focused. A command's
+`hotkey` SHALL show the panel with that command open.
+
+#### Scenario: Command hotkey
+
+- **WHEN** `cmd+shift+v` is the hotkey of `Clipboard history`
+- **THEN** pressing it shows the panel with `Clipboard history` open
+
+### Requirement: Focus
+
+Showing the panel SHALL focus its search field. Hiding it (Escape at the
+root, an action that closes, or losing focus) SHALL return focus to the
+previously active app and reset the session to the root list with an empty
+query.
+
+#### Scenario: Escape returns focus
+
+- **WHEN** the panel was opened over a text editor and Escape is pressed at
+  the root list
+- **THEN** the panel hides and the text editor is focused again
+
+### Requirement: Rendering
+
+The panel SHALL render the engine's view: breadcrumbs and the search field,
+an activity bar while loading, the error banner, labeled sections of rows with
+match highlights, the selected row highlighted, a footer with status parts and
+the Enter action, and the action palette.
+
+#### Scenario: Typing highlights
+
+- **WHEN** the query is `cl` at the root list
+- **THEN** the `Clipboard history` row shows `Cl` in bold and the footer
+  shows `⇥ Search in Clipboard history`
+
+#### Scenario: Error over cached results
+
+- **WHEN** a cached source's refresh fails
+- **THEN** the banner shows above dimmed `Cached results` and the footer shows
+  `37 cached · Refresh failed`
+
+### Requirement: Row and banner details
+
+A row SHALL show its icon, title with matched characters in bold, subtitle,
+keyword pill and key caps. The banner SHALL show its title, message, the last
+stderr line, Retry (⌘R) and Open log. The search row SHALL end in an `esc` or
+`esc back` key cap and the footer in an Actions ⌘K button.
+
+#### Scenario: Command row
+
+- **WHEN** the root list shows `Plarea repos` with keyword `gh`
+- **THEN** its row shows a `gh` pill
+
+### Requirement: Appearance
+
+The panel SHALL follow the system's light or dark appearance, using the
+canvas's colors for each.
+
+#### Scenario: Dark mode
+
+- **WHEN** macOS uses the dark appearance
+- **THEN** the panel uses the dark palette
+
+### Requirement: Keyboard
+
+Typing SHALL set the query. ↑ and ↓ SHALL move the selection, Enter SHALL
+run the Enter action, Tab SHALL open the selected command with the query,
+Escape SHALL go back as the engine defines, ⌘K SHALL toggle the palette, ⌘R
+SHALL retry the source, and any other chord with ⌘, ⌃ or ⌥ SHALL run the
+action bound to it. In the palette, typing SHALL filter actions and Enter
+SHALL run the selected one.
+
+#### Scenario: Action key chord
+
+- **WHEN** a repository is selected and ⌘C is pressed
+- **THEN** the action bound to `cmd+c` runs
+
+### Requirement: Mouse
+
+Clicking a row SHALL select it; double-clicking SHALL run the Enter action.
+Clicking a palette action SHALL run it. The footer's Enter and Actions
+buttons SHALL do what their keys do.
+
+#### Scenario: Double-click
+
+- **WHEN** a row is double-clicked
+- **THEN** the Enter action runs on that row's item
+
+### Requirement: Live configuration
+
+Valet SHALL load the configuration at startup and reload it within 2 seconds
+of a change to `valet.toml` or `commands/*.toml`, re-registering hotkeys. An
+invalid configuration SHALL keep the last valid one and show a notice naming
+the number of problems and `valet validate`.
+
+#### Scenario: Broken edit
+
+- **WHEN** a saved `valet.toml` has a syntax error
+- **THEN** the previous commands stay available and the panel shows a notice
+  to run `valet validate`

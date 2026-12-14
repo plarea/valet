@@ -9,3 +9,18 @@ license.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+# The window handle type shared with the UI toolkit (Tauri), so callers need no `unsafe`.
+raw-window-handle = "0.6"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# AppKit window behavior for the launcher panel (all Spaces, over full-screen apps).
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+  "std",
+  "NSResponder",
+  "NSView",
+  "NSWindow",
+] }
+# Main-thread checks for AppKit calls.
+objc2 = { version = "0.6", default-features = false, features = ["std"] }

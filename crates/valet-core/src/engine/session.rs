@@ -407,6 +407,30 @@ impl Session {
         vec![Effect::Cancel { frame: frame.id }]
     }
 
+    /// Returns to the root list with an empty query, as when the launcher
+    /// hides; cancels the runs of the frames it closes.
+    pub fn reset(&mut self, now: u64) -> Vec<Effect> {
+        self.palette = None;
+        self.notice = None;
+        let effects = self
+            .stack
+            .drain(1..)
+            .map(|frame| Effect::Cancel { frame: frame.id })
+            .collect();
+        self.stack[0].query.clear();
+        self.stack[0].selected = 0;
+        self.rerank(now);
+        effects
+    }
+
+    /// Shows `message` as a notice until the next input.
+    pub fn notify(&mut self, kind: NoticeKind, message: impl Into<String>) {
+        self.notice = Some(Notice {
+            kind,
+            message: message.into(),
+        });
+    }
+
     /// Reruns the top frame's source, ignoring a fresh cache (`cmd+r`).
     pub fn retry(&mut self) -> Vec<Effect> {
         if !matches!(self.top().kind, FrameKind::Source { .. }) {

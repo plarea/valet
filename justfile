@@ -19,9 +19,10 @@ default:
 setup:
     ./scripts/setup.sh
 
-# Apply every formatter (Rust, TOML, Markdown, shell)
+# Apply every formatter (Rust, TOML, Markdown, shell, frontend)
 fmt:
     cargo fmt --all
+    biome format --write
     taplo fmt
     rumdl fmt .
     shfmt --write scripts/
@@ -29,6 +30,7 @@ fmt:
 # Check formatting without changing files
 fmt-check:
     cargo fmt --all --check
+    biome format
     taplo fmt --check
     rumdl fmt --diff .
     shfmt --diff scripts/
@@ -44,6 +46,7 @@ lint:
     shellcheck scripts/*.sh scripts/just
     actionlint
     editorconfig-checker
+    biome lint --error-on-warnings
 
 # Unit, integration and doc tests
 test:

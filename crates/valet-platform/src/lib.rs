@@ -5,3 +5,6 @@
     unsafe_code,
     reason = "native OS bindings require unsafe; this is the only crate that may use it"
 )]
+
+#[cfg(target_os = "macos")]
+pub mod panel;

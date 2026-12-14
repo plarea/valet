@@ -9,3 +9,22 @@ license.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+serde.workspace = true
+tauri = { version = "2", features = ["macos-private-api"] }
+tauri-plugin-global-shortcut = "2"
+tokio = { workspace = true, features = [
+  "rt-multi-thread",
+  "sync",
+  "time",
+  "macros",
+] }
+valet-core = { path = "../valet-core" }
+valet-platform = { path = "../valet-platform" }
+
+[build-dependencies]
+tauri-build = "2"
+
+[dev-dependencies]
+tempfile.workspace = true
