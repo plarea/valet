@@ -1,0 +1,1621 @@
+[
+  {
+    "name": "root",
+    "view": {
+      "crumbs": [],
+      "query": "",
+      "placeholder": "Search commands and apps…",
+      "escape": "esc",
+      "sections": [
+        {
+          "label": "Commands",
+          "dimmed": false,
+          "rows": [
+            {
+              "id": "clipboard",
+              "title": "Clipboard history",
+              "subtitle": "builtin:clipboard",
+              "positions": [],
+              "keyword": null,
+              "keys": [
+                "⌘",
+                "⇧",
+                ";"
+              ],
+              "icon": null
+            },
+            {
+              "id": "repos",
+              "title": "Plarea repos",
+              "subtitle": "plarea-repos",
+              "positions": [],
+              "keyword": "pg",
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "tabs",
+              "title": "Browser tabs",
+              "subtitle": "browser-tabs",
+              "positions": [],
+              "keyword": null,
+              "keys": [
+                "⌘",
+                "⇧",
+                "'"
+              ],
+              "icon": {
+                "symbol": "tabs"
+              }
+            },
+            {
+              "id": "shots",
+              "title": "Screenshots",
+              "subtitle": "screenshots",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": null
+            }
+          ]
+        }
+      ],
+      "selected": 0,
+      "matched": 4,
+      "total": 4,
+      "state": {
+        "kind": "idle"
+      },
+      "busy": false,
+      "status": [
+        {
+          "key": null,
+          "text": "valet.toml"
+        },
+        {
+          "key": null,
+          "text": "4 commands"
+        }
+      ],
+      "primary": "Open command",
+      "actions": [],
+      "palette": null,
+      "banner": null,
+      "notice": null,
+      "preview": null,
+      "can_preview": false
+    }
+  },
+  {
+    "name": "typing",
+    "view": {
+      "crumbs": [],
+      "query": "re",
+      "placeholder": "Search commands and apps…",
+      "escape": "esc",
+      "sections": [
+        {
+          "label": "Results",
+          "dimmed": false,
+          "rows": [
+            {
+              "id": "repos",
+              "title": "Plarea repos",
+              "subtitle": "plarea-repos",
+              "positions": [
+                7,
+                8
+              ],
+              "keyword": "pg",
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "shots",
+              "title": "Screenshots",
+              "subtitle": "screenshots",
+              "positions": [
+                2,
+                3
+              ],
+              "keyword": null,
+              "keys": [],
+              "icon": null
+            },
+            {
+              "id": "tabs",
+              "title": "Browser tabs",
+              "subtitle": "browser-tabs",
+              "positions": [
+                1,
+                5
+              ],
+              "keyword": null,
+              "keys": [
+                "⌘",
+                "⇧",
+                "'"
+              ],
+              "icon": {
+                "symbol": "tabs"
+              }
+            }
+          ]
+        }
+      ],
+      "selected": 0,
+      "matched": 3,
+      "total": 4,
+      "state": {
+        "kind": "idle"
+      },
+      "busy": false,
+      "status": [
+        {
+          "key": "⇥",
+          "text": "Search in Plarea repos"
+        }
+      ],
+      "primary": "Open command",
+      "actions": [],
+      "palette": null,
+      "banner": null,
+      "notice": null,
+      "preview": null,
+      "can_preview": false
+    }
+  },
+  {
+    "name": "results",
+    "view": {
+      "crumbs": [
+        "Plarea repos"
+      ],
+      "query": "",
+      "placeholder": "Search Plarea repos",
+      "escape": "esc",
+      "sections": [
+        {
+          "label": "Results",
+          "dimmed": false,
+          "rows": [
+            {
+              "id": "https://github.com/plarea/valet",
+              "title": "valet",
+              "subtitle": "Keyboard launcher with plain-text config",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/valet-cookbook",
+              "title": "valet-cookbook",
+              "subtitle": "Recipes for Valet sources and actions",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/eval-harness",
+              "title": "eval-harness",
+              "subtitle": "Model evaluation scripts",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/intervals",
+              "title": "intervals",
+              "subtitle": "Scheduling utilities",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/plarea.dev",
+              "title": "plarea.dev",
+              "subtitle": "Company site",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/design-notes",
+              "title": "design-notes",
+              "subtitle": "Working notes and sketches",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/dotfiles",
+              "title": "dotfiles",
+              "subtitle": "Shell and editor config",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            }
+          ]
+        }
+      ],
+      "selected": 0,
+      "matched": 7,
+      "total": 7,
+      "state": {
+        "kind": "ready",
+        "cached_at": null
+      },
+      "busy": false,
+      "status": [
+        {
+          "key": null,
+          "text": "Plarea repos"
+        },
+        {
+          "key": null,
+          "text": "7 items"
+        }
+      ],
+      "primary": "Open in browser",
+      "actions": [
+        {
+          "index": 0,
+          "name": "Open in browser",
+          "keys": [
+            "↵"
+          ],
+          "push": false,
+          "positions": []
+        },
+        {
+          "index": 1,
+          "name": "Copy SSH clone URL",
+          "keys": [
+            "⌘",
+            "C"
+          ],
+          "push": false,
+          "positions": []
+        },
+        {
+          "index": 2,
+          "name": "Pull requests",
+          "keys": [
+            "⌘",
+            "P"
+          ],
+          "push": true,
+          "positions": []
+        }
+      ],
+      "palette": null,
+      "banner": null,
+      "notice": null,
+      "preview": null,
+      "can_preview": true
+    }
+  },
+  {
+    "name": "actions",
+    "view": {
+      "crumbs": [
+        "Plarea repos"
+      ],
+      "query": "",
+      "placeholder": "Search Plarea repos",
+      "escape": "esc",
+      "sections": [
+        {
+          "label": "Results",
+          "dimmed": false,
+          "rows": [
+            {
+              "id": "https://github.com/plarea/valet",
+              "title": "valet",
+              "subtitle": "Keyboard launcher with plain-text config",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/valet-cookbook",
+              "title": "valet-cookbook",
+              "subtitle": "Recipes for Valet sources and actions",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/eval-harness",
+              "title": "eval-harness",
+              "subtitle": "Model evaluation scripts",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/intervals",
+              "title": "intervals",
+              "subtitle": "Scheduling utilities",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/plarea.dev",
+              "title": "plarea.dev",
+              "subtitle": "Company site",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/design-notes",
+              "title": "design-notes",
+              "subtitle": "Working notes and sketches",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/dotfiles",
+              "title": "dotfiles",
+              "subtitle": "Shell and editor config",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            }
+          ]
+        }
+      ],
+      "selected": 0,
+      "matched": 7,
+      "total": 7,
+      "state": {
+        "kind": "ready",
+        "cached_at": null
+      },
+      "busy": false,
+      "status": [
+        {
+          "key": null,
+          "text": "Plarea repos"
+        },
+        {
+          "key": null,
+          "text": "7 items"
+        }
+      ],
+      "primary": "Open in browser",
+      "actions": [
+        {
+          "index": 0,
+          "name": "Open in browser",
+          "keys": [
+            "↵"
+          ],
+          "push": false,
+          "positions": []
+        },
+        {
+          "index": 1,
+          "name": "Copy SSH clone URL",
+          "keys": [
+            "⌘",
+            "C"
+          ],
+          "push": false,
+          "positions": []
+        },
+        {
+          "index": 2,
+          "name": "Pull requests",
+          "keys": [
+            "⌘",
+            "P"
+          ],
+          "push": true,
+          "positions": []
+        }
+      ],
+      "palette": {
+        "query": "",
+        "selected": 0,
+        "actions": [
+          {
+            "index": 0,
+            "name": "Open in browser",
+            "keys": [
+              "↵"
+            ],
+            "push": false,
+            "positions": []
+          },
+          {
+            "index": 1,
+            "name": "Copy SSH clone URL",
+            "keys": [
+              "⌘",
+              "C"
+            ],
+            "push": false,
+            "positions": []
+          },
+          {
+            "index": 2,
+            "name": "Pull requests",
+            "keys": [
+              "⌘",
+              "P"
+            ],
+            "push": true,
+            "positions": []
+          }
+        ]
+      },
+      "banner": null,
+      "notice": null,
+      "preview": null,
+      "can_preview": true
+    }
+  },
+  {
+    "name": "pullRequests",
+    "view": {
+      "crumbs": [
+        "Plarea repos",
+        "valet",
+        "Pull requests"
+      ],
+      "query": "",
+      "placeholder": "Filter pull requests",
+      "escape": "esc back",
+      "sections": [
+        {
+          "label": "Results",
+          "dimmed": false,
+          "rows": [
+            {
+              "id": "https://github.com/plarea/valet/pull/42",
+              "title": "#42 Details pane",
+              "subtitle": "tyler",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": null
+            },
+            {
+              "id": "https://github.com/plarea/valet/pull/41",
+              "title": "#41 Root search by use",
+              "subtitle": "tyler",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": null
+            },
+            {
+              "id": "https://github.com/plarea/valet/pull/38",
+              "title": "#38 Clipboard history pins",
+              "subtitle": "sam",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": null
+            }
+          ]
+        }
+      ],
+      "selected": 0,
+      "matched": 3,
+      "total": 3,
+      "state": {
+        "kind": "ready",
+        "cached_at": null
+      },
+      "busy": false,
+      "status": [
+        {
+          "key": "esc",
+          "text": "Back to valet"
+        },
+        {
+          "key": null,
+          "text": "3 items"
+        }
+      ],
+      "primary": "Open in browser",
+      "actions": [
+        {
+          "index": 0,
+          "name": "Open in browser",
+          "keys": [
+            "↵"
+          ],
+          "push": false,
+          "positions": []
+        },
+        {
+          "index": 1,
+          "name": "Copy SSH clone URL",
+          "keys": [
+            "⌘",
+            "C"
+          ],
+          "push": false,
+          "positions": []
+        },
+        {
+          "index": 2,
+          "name": "Pull requests",
+          "keys": [
+            "⌘",
+            "P"
+          ],
+          "push": true,
+          "positions": []
+        }
+      ],
+      "palette": null,
+      "banner": null,
+      "notice": null,
+      "preview": null,
+      "can_preview": true
+    }
+  },
+  {
+    "name": "error",
+    "view": {
+      "crumbs": [
+        "Plarea repos"
+      ],
+      "query": "",
+      "placeholder": "Search Plarea repos",
+      "escape": "esc",
+      "sections": [
+        {
+          "label": "Cached results",
+          "dimmed": true,
+          "rows": [
+            {
+              "id": "https://github.com/plarea/valet",
+              "title": "valet",
+              "subtitle": "Keyboard launcher with plain-text config",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/valet-cookbook",
+              "title": "valet-cookbook",
+              "subtitle": "Recipes for Valet sources and actions",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/eval-harness",
+              "title": "eval-harness",
+              "subtitle": "Model evaluation scripts",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/intervals",
+              "title": "intervals",
+              "subtitle": "Scheduling utilities",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/plarea.dev",
+              "title": "plarea.dev",
+              "subtitle": "Company site",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/design-notes",
+              "title": "design-notes",
+              "subtitle": "Working notes and sketches",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/dotfiles",
+              "title": "dotfiles",
+              "subtitle": "Shell and editor config",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            }
+          ]
+        }
+      ],
+      "selected": 0,
+      "matched": 7,
+      "total": 7,
+      "state": {
+        "kind": "failed",
+        "failure": {
+          "summary": "plarea-repos exited with status 1",
+          "stderr": "To get started with GitHub CLI, please run:  gh auth login\n"
+        },
+        "cached_at": 1799992800
+      },
+      "busy": false,
+      "status": [
+        {
+          "key": null,
+          "text": "Plarea repos"
+        },
+        {
+          "key": null,
+          "text": "7 cached"
+        },
+        {
+          "key": null,
+          "text": "Refresh failed"
+        }
+      ],
+      "primary": "Open in browser",
+      "actions": [
+        {
+          "index": 0,
+          "name": "Open in browser",
+          "keys": [
+            "↵"
+          ],
+          "push": false,
+          "positions": []
+        },
+        {
+          "index": 1,
+          "name": "Copy SSH clone URL",
+          "keys": [
+            "⌘",
+            "C"
+          ],
+          "push": false,
+          "positions": []
+        },
+        {
+          "index": 2,
+          "name": "Pull requests",
+          "keys": [
+            "⌘",
+            "P"
+          ],
+          "push": true,
+          "positions": []
+        }
+      ],
+      "palette": null,
+      "banner": {
+        "title": "Couldn’t refresh Plarea repos",
+        "message": "plarea-repos exited with status 1. Showing results cached 2 h ago.",
+        "detail": "To get started with GitHub CLI, please run:  gh auth login",
+        "log": "To get started with GitHub CLI, please run:  gh auth login\n"
+      },
+      "notice": null,
+      "preview": null,
+      "can_preview": true
+    }
+  },
+  {
+    "name": "splitImage",
+    "view": {
+      "crumbs": [
+        "Screenshots"
+      ],
+      "query": "",
+      "placeholder": "Search Screenshots",
+      "escape": "esc",
+      "sections": [
+        {
+          "label": "Results",
+          "dimmed": false,
+          "rows": [
+            {
+              "id": "1",
+              "title": "Screenshot 2026-12-14 at 09.41.png",
+              "subtitle": "1440 × 900 · 412 KB",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "file"
+              }
+            }
+          ]
+        }
+      ],
+      "selected": 0,
+      "matched": 1,
+      "total": 1,
+      "state": {
+        "kind": "ready",
+        "cached_at": null
+      },
+      "busy": false,
+      "status": [
+        {
+          "key": null,
+          "text": "Screenshots"
+        },
+        {
+          "key": null,
+          "text": "1 item"
+        }
+      ],
+      "primary": "Open",
+      "actions": [
+        {
+          "index": 0,
+          "name": "Open",
+          "keys": [
+            "↵"
+          ],
+          "push": false,
+          "positions": []
+        }
+      ],
+      "palette": null,
+      "banner": null,
+      "notice": null,
+      "preview": {
+        "kind": "ready",
+        "header": null,
+        "body": {
+          "kind": "image",
+          "url": "valetpreview://localhost/%2FUsers%2Fada%2FDesktop%2FScreenshot%202026-12-14%20at%2009.41.png"
+        },
+        "meta": [
+          {
+            "label": "Dimensions",
+            "value": "1440 × 900"
+          },
+          {
+            "label": "Size",
+            "value": "412 KB"
+          }
+        ]
+      },
+      "can_preview": true
+    }
+  },
+  {
+    "name": "splitMarkdown",
+    "view": {
+      "crumbs": [
+        "Plarea repos"
+      ],
+      "query": "",
+      "placeholder": "Search Plarea repos",
+      "escape": "esc",
+      "sections": [
+        {
+          "label": "Results",
+          "dimmed": false,
+          "rows": [
+            {
+              "id": "https://github.com/plarea/valet",
+              "title": "valet",
+              "subtitle": "Keyboard launcher with plain-text config",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/valet-cookbook",
+              "title": "valet-cookbook",
+              "subtitle": "Recipes for Valet sources and actions",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/eval-harness",
+              "title": "eval-harness",
+              "subtitle": "Model evaluation scripts",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/intervals",
+              "title": "intervals",
+              "subtitle": "Scheduling utilities",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/plarea.dev",
+              "title": "plarea.dev",
+              "subtitle": "Company site",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/design-notes",
+              "title": "design-notes",
+              "subtitle": "Working notes and sketches",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/dotfiles",
+              "title": "dotfiles",
+              "subtitle": "Shell and editor config",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            }
+          ]
+        }
+      ],
+      "selected": 0,
+      "matched": 7,
+      "total": 7,
+      "state": {
+        "kind": "ready",
+        "cached_at": null
+      },
+      "busy": false,
+      "status": [
+        {
+          "key": null,
+          "text": "Plarea repos"
+        },
+        {
+          "key": null,
+          "text": "7 items"
+        }
+      ],
+      "primary": "Open in browser",
+      "actions": [
+        {
+          "index": 0,
+          "name": "Open in browser",
+          "keys": [
+            "↵"
+          ],
+          "push": false,
+          "positions": []
+        },
+        {
+          "index": 1,
+          "name": "Copy SSH clone URL",
+          "keys": [
+            "⌘",
+            "C"
+          ],
+          "push": false,
+          "positions": []
+        },
+        {
+          "index": 2,
+          "name": "Pull requests",
+          "keys": [
+            "⌘",
+            "P"
+          ],
+          "push": true,
+          "positions": []
+        }
+      ],
+      "palette": null,
+      "banner": null,
+      "notice": null,
+      "preview": {
+        "kind": "ready",
+        "header": null,
+        "body": {
+          "kind": "markdown",
+          "html": "<h1>valet</h1>\n<p>A keyboard launcher whose configuration is plain text.</p>\n<h2>Install</h2>\n<pre><code class=\"language-sh\">brew install --cask plarea/tap/valet\n</code></pre>\n<ul>\n<li>Sources print items</li>\n<li>Actions run on the selection</li>\n</ul>\n"
+        },
+        "meta": [
+          {
+            "label": "Repository",
+            "value": "plarea/valet"
+          },
+          {
+            "label": "Branch",
+            "value": "main"
+          },
+          {
+            "label": "Language",
+            "value": "Rust"
+          }
+        ]
+      },
+      "can_preview": true
+    }
+  },
+  {
+    "name": "splitTab",
+    "view": {
+      "crumbs": [
+        "Browser tabs"
+      ],
+      "query": "",
+      "placeholder": "Search Browser tabs",
+      "escape": "esc",
+      "sections": [
+        {
+          "label": "Results",
+          "dimmed": false,
+          "rows": [
+            {
+              "id": "1",
+              "title": "Valet — design canvas",
+              "subtitle": "claude.ai",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "globe"
+              }
+            },
+            {
+              "id": "2",
+              "title": "plarea/valet: Keyboard launcher",
+              "subtitle": "github.com",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "globe"
+              }
+            },
+            {
+              "id": "3",
+              "title": "Tauri 2 — Window customization",
+              "subtitle": "v2.tauri.app",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "globe"
+              }
+            }
+          ]
+        }
+      ],
+      "selected": 1,
+      "matched": 3,
+      "total": 3,
+      "state": {
+        "kind": "ready",
+        "cached_at": null
+      },
+      "busy": false,
+      "status": [
+        {
+          "key": null,
+          "text": "Browser tabs"
+        },
+        {
+          "key": null,
+          "text": "3 items"
+        }
+      ],
+      "primary": "Switch to tab",
+      "actions": [
+        {
+          "index": 0,
+          "name": "Switch to tab",
+          "keys": [
+            "↵"
+          ],
+          "push": false,
+          "positions": []
+        }
+      ],
+      "palette": null,
+      "banner": null,
+      "notice": null,
+      "preview": {
+        "kind": "ready",
+        "header": {
+          "title": "plarea/valet: Keyboard launcher",
+          "url": "https://github.com/plarea/valet",
+          "icon": {
+            "symbol": "globe"
+          }
+        },
+        "body": null,
+        "meta": [
+          {
+            "label": "Browser",
+            "value": "Brave Browser"
+          },
+          {
+            "label": "Window",
+            "value": "Window 1 of 2"
+          },
+          {
+            "label": "Tab",
+            "value": "2 of 3"
+          }
+        ]
+      },
+      "can_preview": true
+    }
+  },
+  {
+    "name": "splitLoading",
+    "view": {
+      "crumbs": [
+        "Plarea repos"
+      ],
+      "query": "",
+      "placeholder": "Search Plarea repos",
+      "escape": "esc",
+      "sections": [
+        {
+          "label": "Results",
+          "dimmed": false,
+          "rows": [
+            {
+              "id": "https://github.com/plarea/valet",
+              "title": "valet",
+              "subtitle": "Keyboard launcher with plain-text config",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/valet-cookbook",
+              "title": "valet-cookbook",
+              "subtitle": "Recipes for Valet sources and actions",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/eval-harness",
+              "title": "eval-harness",
+              "subtitle": "Model evaluation scripts",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/intervals",
+              "title": "intervals",
+              "subtitle": "Scheduling utilities",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/plarea.dev",
+              "title": "plarea.dev",
+              "subtitle": "Company site",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/design-notes",
+              "title": "design-notes",
+              "subtitle": "Working notes and sketches",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/dotfiles",
+              "title": "dotfiles",
+              "subtitle": "Shell and editor config",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            }
+          ]
+        }
+      ],
+      "selected": 1,
+      "matched": 7,
+      "total": 7,
+      "state": {
+        "kind": "ready",
+        "cached_at": null
+      },
+      "busy": false,
+      "status": [
+        {
+          "key": null,
+          "text": "Plarea repos"
+        },
+        {
+          "key": null,
+          "text": "7 items"
+        }
+      ],
+      "primary": "Open in browser",
+      "actions": [
+        {
+          "index": 0,
+          "name": "Open in browser",
+          "keys": [
+            "↵"
+          ],
+          "push": false,
+          "positions": []
+        },
+        {
+          "index": 1,
+          "name": "Copy SSH clone URL",
+          "keys": [
+            "⌘",
+            "C"
+          ],
+          "push": false,
+          "positions": []
+        },
+        {
+          "index": 2,
+          "name": "Pull requests",
+          "keys": [
+            "⌘",
+            "P"
+          ],
+          "push": true,
+          "positions": []
+        }
+      ],
+      "palette": null,
+      "banner": null,
+      "notice": null,
+      "preview": {
+        "kind": "loading",
+        "program": "readme-preview"
+      },
+      "can_preview": true
+    }
+  },
+  {
+    "name": "splitEmpty",
+    "view": {
+      "crumbs": [
+        "Plarea repos"
+      ],
+      "query": "",
+      "placeholder": "Search Plarea repos",
+      "escape": "esc",
+      "sections": [
+        {
+          "label": "Results",
+          "dimmed": false,
+          "rows": [
+            {
+              "id": "https://github.com/plarea/valet",
+              "title": "valet",
+              "subtitle": "Keyboard launcher with plain-text config",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/valet-cookbook",
+              "title": "valet-cookbook",
+              "subtitle": "Recipes for Valet sources and actions",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/eval-harness",
+              "title": "eval-harness",
+              "subtitle": "Model evaluation scripts",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/intervals",
+              "title": "intervals",
+              "subtitle": "Scheduling utilities",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/plarea.dev",
+              "title": "plarea.dev",
+              "subtitle": "Company site",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/design-notes",
+              "title": "design-notes",
+              "subtitle": "Working notes and sketches",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/dotfiles",
+              "title": "dotfiles",
+              "subtitle": "Shell and editor config",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            }
+          ]
+        }
+      ],
+      "selected": 3,
+      "matched": 7,
+      "total": 7,
+      "state": {
+        "kind": "ready",
+        "cached_at": null
+      },
+      "busy": false,
+      "status": [
+        {
+          "key": null,
+          "text": "Plarea repos"
+        },
+        {
+          "key": null,
+          "text": "7 items"
+        }
+      ],
+      "primary": "Open in browser",
+      "actions": [
+        {
+          "index": 0,
+          "name": "Open in browser",
+          "keys": [
+            "↵"
+          ],
+          "push": false,
+          "positions": []
+        },
+        {
+          "index": 1,
+          "name": "Copy SSH clone URL",
+          "keys": [
+            "⌘",
+            "C"
+          ],
+          "push": false,
+          "positions": []
+        },
+        {
+          "index": 2,
+          "name": "Pull requests",
+          "keys": [
+            "⌘",
+            "P"
+          ],
+          "push": true,
+          "positions": []
+        }
+      ],
+      "palette": null,
+      "banner": null,
+      "notice": null,
+      "preview": {
+        "kind": "empty",
+        "message": "intervals has no README.",
+        "meta": [
+          {
+            "label": "Repository",
+            "value": "plarea/intervals"
+          },
+          {
+            "label": "Branch",
+            "value": "main"
+          }
+        ]
+      },
+      "can_preview": true
+    }
+  },
+  {
+    "name": "splitError",
+    "view": {
+      "crumbs": [
+        "Plarea repos"
+      ],
+      "query": "",
+      "placeholder": "Search Plarea repos",
+      "escape": "esc",
+      "sections": [
+        {
+          "label": "Results",
+          "dimmed": false,
+          "rows": [
+            {
+              "id": "https://github.com/plarea/valet",
+              "title": "valet",
+              "subtitle": "Keyboard launcher with plain-text config",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/valet-cookbook",
+              "title": "valet-cookbook",
+              "subtitle": "Recipes for Valet sources and actions",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/eval-harness",
+              "title": "eval-harness",
+              "subtitle": "Model evaluation scripts",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/intervals",
+              "title": "intervals",
+              "subtitle": "Scheduling utilities",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/plarea.dev",
+              "title": "plarea.dev",
+              "subtitle": "Company site",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/design-notes",
+              "title": "design-notes",
+              "subtitle": "Working notes and sketches",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            },
+            {
+              "id": "https://github.com/plarea/dotfiles",
+              "title": "dotfiles",
+              "subtitle": "Shell and editor config",
+              "positions": [],
+              "keyword": null,
+              "keys": [],
+              "icon": {
+                "symbol": "repo"
+              }
+            }
+          ]
+        }
+      ],
+      "selected": 2,
+      "matched": 7,
+      "total": 7,
+      "state": {
+        "kind": "ready",
+        "cached_at": null
+      },
+      "busy": false,
+      "status": [
+        {
+          "key": null,
+          "text": "Plarea repos"
+        },
+        {
+          "key": null,
+          "text": "7 items"
+        }
+      ],
+      "primary": "Open in browser",
+      "actions": [
+        {
+          "index": 0,
+          "name": "Open in browser",
+          "keys": [
+            "↵"
+          ],
+          "push": false,
+          "positions": []
+        },
+        {
+          "index": 1,
+          "name": "Copy SSH clone URL",
+          "keys": [
+            "⌘",
+            "C"
+          ],
+          "push": false,
+          "positions": []
+        },
+        {
+          "index": 2,
+          "name": "Pull requests",
+          "keys": [
+            "⌘",
+            "P"
+          ],
+          "push": true,
+          "positions": []
+        }
+      ],
+      "palette": null,
+      "banner": null,
+      "notice": null,
+      "preview": {
+        "kind": "failed",
+        "title": "Preview failed",
+        "message": "readme-preview exited with status 1.",
+        "detail": "gh: Not Found (HTTP 404)",
+        "log": "gh: Not Found (HTTP 404)\n",
+        "meta": [
+          {
+            "label": "Repository",
+            "value": "plarea/eval-harness"
+          }
+        ]
+      },
+      "can_preview": true
+    }
+  }
+]

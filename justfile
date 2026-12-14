@@ -57,6 +57,10 @@ test:
     cargo nextest run --workspace --locked --no-tests=pass
     cargo test --workspace --locked --doc
 
+# Rewrite crates/valet-app/fixtures/views.json, the engine views the frontend is developed and tested against
+fixtures:
+    VALET_UPDATE_FIXTURES=1 cargo test --locked -p valet-core --lib engine::fixtures
+
 # Regenerate docs/llms.txt from the reference (`valet docs all`)
 docs-gen:
     cargo run --quiet -p valet-cli -- docs all > docs/llms.txt

@@ -398,4 +398,6 @@ impl Builtins for NoBuiltins {
 pub type SharedBuiltins = Arc<dyn Builtins>;
 
 #[cfg(test)]
+mod fixtures;
+#[cfg(test)]
 mod tests;

@@ -74,10 +74,15 @@ window and position.
 
 The frontend is plain HTML, CSS and JavaScript in `crates/valet-app/ui`
 (ADR-0011), linted and formatted by Biome in `just check`. To check it without
-the app, serve the folder and open `dev.html`, which stubs Tauri with the
-design canvas's screens:
+the app, serve `crates/valet-app` and open `ui/dev.html`, which stubs Tauri
+with the design canvas's screens:
 
 ```sh
-python3 -m http.server --directory crates/valet-app/ui 8765
-# http://localhost:8765/dev.html?screen=error&theme=light
+python3 -m http.server --directory crates/valet-app 8765
+# http://localhost:8765/ui/dev.html?screen=error&theme=light
 ```
+
+The screens are real engine views in `crates/valet-app/fixtures/views.json`,
+built by a valet-core test from fixed events. When a change to the view
+makes that test fail, run `just fixtures` to rewrite the file and review the
+difference.
