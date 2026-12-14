@@ -1104,3 +1104,52 @@ fn escape_close_mode_closes_at_once() {
     assert_eq!(session.escape(NOW), [Effect::Close]);
     assert_eq!(session.view(NOW).escape, "esc");
 }
+
+#[test]
+fn action_command_runs_from_root() {
+    let config = format!(
+        "{CONFIG}\n[[command]]\nid = \"clear-5m\"\nname = \"Clear clipboard: last 5 minutes\"\naction = {{ run = \"builtin:clipboard.clear\", with = \"5m\" }}\n"
+    );
+    let mut session = Session::new(load(&config), env(), Frecency::new(), None, NOW);
+    session.set_query("clear 5", NOW);
+    let view = session.view(NOW);
+    assert_eq!(
+        view.sections[0].rows[0].title,
+        "Clear clipboard: last 5 minutes"
+    );
+    assert_eq!(
+        view.primary.as_deref(),
+        Some("Clear clipboard: last 5 minutes")
+    );
+    let effects = session.enter(NOW);
+    let run = effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::RunAction(run) => Some(run.clone()),
+            _ => None,
+        })
+        .expect("runs the action");
+    assert_eq!(
+        run.kind,
+        ActionRunKind::Builtin {
+            name: "clipboard.clear".to_owned(),
+            with: Some("5m".to_owned())
+        }
+    );
+    assert_eq!(run.items, []);
+    assert!(session.at_root());
+    assert!(session.frecency().value(ROOT_NAMESPACE, "clear-5m", NOW) > 0.0);
+
+    let mut outcome = ActionOutcome::reload();
+    outcome.notifications.push("Cleared 2 entries".to_owned());
+    let effects = session.handle(
+        Event::ActionDone {
+            frame: run.frame,
+            name: run.name.clone(),
+            result: Ok(outcome),
+        },
+        NOW,
+    );
+    assert_eq!(effects, []);
+    assert!(session.view(NOW).notice.is_some());
+}

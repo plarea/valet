@@ -34,6 +34,7 @@ export const ICONS = {
 /** Built-in sources and their icons, for command rows without one. */
 const BUILTIN_ICONS = {
   "builtin:clipboard": "clipboard",
+  "builtin:clipboard.clear": "clipboard",
   "builtin:apps": "apps",
   "builtin:browser-tabs": "tabs",
   "builtin:files": "folder",

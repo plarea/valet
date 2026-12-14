@@ -112,9 +112,14 @@ pub struct CommandDef {
     /// Arguments passed to plugins as JSON in `VALET_ARGS`.
     pub args: Option<Map<String, Value>>,
     /// Where items come from: `builtin:<name>`, the id of a `[[source]]`, or
-    /// an inline table such as `{ exec = ["my-source"] }`.
-    #[schemars(with = "SourceRefSchema")]
-    pub source: Spanned<SourceRef>,
+    /// an inline table such as `{ exec = ["my-source"] }`. Either this or
+    /// `action`.
+    #[schemars(with = "Option<SourceRefSchema>")]
+    pub source: Option<Spanned<SourceRef>>,
+    /// Instead of `source`: one action that Enter runs directly from root
+    /// search, e.g. `{ run = "builtin:clipboard.clear", with = "5m" }`.
+    #[schemars(with = "Option<ActionDef>")]
+    pub action: Option<Spanned<ActionDef>>,
     /// What can be done with the selected items. The first action runs on
     /// Enter unless another action has `key = "enter"`. May be omitted when
     /// the source is a built-in with default actions (e.g. `builtin:apps`).

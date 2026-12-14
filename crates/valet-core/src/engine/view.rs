@@ -243,13 +243,29 @@ pub fn ago(now: u64, then: u64) -> String {
 }
 
 fn command_subtitle(command: &Command) -> String {
-    match &command.source {
+    let Some(source) = &command.source else {
+        return command
+            .direct_action()
+            .map_or_else(String::new, action_label);
+    };
+    match source {
         Source::Builtin(name) => format!("builtin:{name}"),
         Source::Exec(exec) => exec.id.clone().unwrap_or_else(|| {
             exec.argv
                 .first()
                 .map_or_else(String::new, |program| program.as_str().to_owned())
         }),
+    }
+}
+
+/// `builtin:clipboard.clear`, or an exec action's program.
+fn action_label(action: &crate::config::Action) -> String {
+    match &action.kind {
+        crate::config::ActionKind::Builtin { name, .. } => format!("builtin:{name}"),
+        crate::config::ActionKind::Exec { argv, .. } => argv
+            .first()
+            .map_or_else(String::new, |program| program.as_str().to_owned()),
+        crate::config::ActionKind::Push { .. } => String::new(),
     }
 }
 
@@ -432,7 +448,14 @@ impl Session {
                 .get(frame.selected)
                 .and_then(|ranked| self.root_entry(ranked.index));
             match selected {
-                Some(RootEntry::Command(_)) => return Some("Open command".to_owned()),
+                Some(RootEntry::Command(command)) => {
+                    return Some(
+                        command.direct_action().map_or_else(
+                            || "Open command".to_owned(),
+                            |action| action.name.clone(),
+                        ),
+                    );
+                }
                 Some(RootEntry::Quicklink(index, link)) => {
                     let active = self
                         .active_quicklink()

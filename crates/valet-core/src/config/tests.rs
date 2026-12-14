@@ -120,7 +120,7 @@ actions = [{ run = "builtin:open", with = "{{data.url}}" }]
     let ids: Vec<_> = config.commands.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(ids, ["clipboard", "repos"]);
     assert_eq!(config.files.len(), 2);
-    let Source::Exec(source) = &config.commands[1].source else {
+    let Some(Source::Exec(source)) = &config.commands[1].source else {
         panic!("expected an exec source");
     };
     assert_eq!(source.cache, Some(std::time::Duration::from_secs(3600)));
@@ -244,7 +244,7 @@ fn reference_to_a_reusable_source() {
             "{REPO_PRS}\n[[command]]\nid = \"prs\"\nname = \"PRs\"\nsource = \"repo-prs\"\nactions = [{{ run = \"builtin:open\" }}]\n"
         ),
     )]);
-    let Source::Exec(source) = &config.commands[0].source else {
+    let Some(Source::Exec(source)) = &config.commands[0].source else {
         panic!("expected exec");
     };
     assert_eq!(source.id.as_deref(), Some("repo-prs"));
@@ -665,4 +665,54 @@ fn escape_setting() {
     assert_eq!(config.escape, EscapeMode::Close);
     let problem = one_problem(&[("valet.toml", "[settings]\nescape = \"exit\"\n")]);
     assert_eq!(problem.line, Some(2), "{problem:?}");
+}
+
+#[test]
+fn action_commands() {
+    let config = load_ok(&[(
+        "valet.toml",
+        r#"
+[[command]]
+id = "clear-5m"
+name = "Clear clipboard: last 5 minutes"
+hotkey = "ctrl+alt+c"
+action = { run = "builtin:clipboard.clear", with = "5m" }
+"#,
+    )]);
+    let command = &config.commands[0];
+    assert_eq!(command.source, None);
+    let action = command.direct_action().unwrap();
+    assert_eq!(action.name, "Clear clipboard: last 5 minutes");
+    assert_eq!(action.keys, [KeyChord::enter()]);
+
+    let problems = problems(&[(
+        "valet.toml",
+        r#"
+[[command]]
+id = "both"
+name = "Both"
+source = "builtin:apps"
+action = { run = "builtin:open" }
+
+[[command]]
+id = "neither"
+name = "Neither"
+
+[[command]]
+id = "keyed"
+name = "Keyed"
+keyword = "k"
+action = { push = "builtin:apps" }
+"#,
+    )]);
+    let messages: Vec<&str> = problems.iter().map(|p| p.message.as_str()).collect();
+    assert_eq!(
+        messages,
+        [
+            "command `both` needs exactly one of `source` and `action`",
+            "command `neither` needs exactly one of `source` and `action`",
+            "action command `keyed` cannot have a keyword",
+            "action command `keyed` cannot push a list",
+        ]
+    );
 }

@@ -79,12 +79,26 @@ and `~` are expanded when the environment is resolved.
 | --- | --- | --- |
 | `id` | yes | Unique; lowercase letters, digits, `-`, `_`, `.` |
 | `name` | yes | Shown in the launcher |
-| `source` | yes | `"builtin:<name>"`, the id of a `[[source]]`, or an inline exec source table |
-| `actions` | yes, unless the source is a built-in with defaults | At least one action |
-| `keyword` | no | Typing it opens the command directly |
-| `hotkey` | no | Global key chord that opens the command |
+| `source` | one of `source`, `action` | `"builtin:<name>"`, the id of a `[[source]]`, or an inline exec source table |
+| `actions` | with `source`, unless it is a built-in with defaults | At least one action |
+| `action` | one of `source`, `action` | One action (`run` or `exec`) that Enter runs directly from root search; see below |
+| `keyword` | no (not with `action`) | Typing it opens the command directly |
+| `hotkey` | no | Global key chord that opens the command (or runs its `action`) |
 | `icon` | no | `{ symbol = … }`, `{ path = … }`, `{ app = … }` or `{ emoji = … }` |
 | `args` | no | Table passed to plugins as JSON in `VALET_ARGS` |
+
+A command with `action` instead of `source` is an **action command**: it
+has no list, and Enter on it in root search (or its hotkey) runs the action
+at once with no selected item, so templates cannot use item fields. The
+launcher stays open and shows the action's message unless the action
+closes it.
+
+```toml
+[[command]]
+id = "clear-clipboard-5m"
+name = "Clear clipboard: last 5 minutes"
+action = { run = "builtin:clipboard.clear", with = "5m" }
+```
 
 ## `[[quicklink]]`
 

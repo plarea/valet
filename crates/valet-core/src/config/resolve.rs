@@ -179,22 +179,37 @@ fn resolve_commands<'a>(
     for (index, loaded) in files.iter().enumerate() {
         for def in &loaded.file.commands {
             check_command_names(check, index, def, &config.hotkey, &mut used);
-            let source = match def.source.get_ref() {
-                SourceRef::Name(name) => resolve_source_name(
-                    check,
-                    index,
-                    &def.source.span(),
-                    name,
-                    &config.sources,
-                    source_ids,
-                ),
-                SourceRef::Inline(inline) => {
-                    check_exec(check, index, &def.source.span(), &inline.exec);
-                    Some(Source::Exec(inline_source(inline)))
+            let resolved = match (&def.source, &def.action) {
+                (Some(source), None) => {
+                    resolve_command_source(check, index, source, &config.sources, source_ids).map(
+                        |source| {
+                            let actions =
+                                resolve_actions(check, index, def, &config.sources, source_ids);
+                            (Some(source), actions)
+                        },
+                    )
+                }
+                (None, Some(action)) => {
+                    resolve_action_command(check, index, def, action, &config.sources, source_ids)
+                        .map(|action| (None, vec![action]))
+                }
+                _ => {
+                    check.report(
+                        index,
+                        &def.id.span(),
+                        format!(
+                            "command `{}` needs exactly one of `source` and `action`",
+                            def.id.get_ref()
+                        ),
+                        Some(
+                            "`source` lists items to act on; `action` runs one action directly"
+                                .to_owned(),
+                        ),
+                    );
+                    None
                 }
             };
-            let actions = resolve_actions(check, index, def, &config.sources, source_ids);
-            if let Some(source) = source {
+            if let Some((source, actions)) = resolved {
                 config.commands.push(Command {
                     id: def.id.get_ref().clone(),
                     name: def.name.clone(),
@@ -212,6 +227,77 @@ fn resolve_commands<'a>(
         }
     }
     used
+}
+
+fn resolve_command_source(
+    check: &mut Checker<'_>,
+    index: usize,
+    source: &toml::Spanned<SourceRef>,
+    sources: &BTreeMap<String, ExecSource>,
+    source_ids: &[&str],
+) -> Option<Source> {
+    match source.get_ref() {
+        SourceRef::Name(name) => {
+            resolve_source_name(check, index, &source.span(), name, sources, source_ids)
+        }
+        SourceRef::Inline(inline) => {
+            check_exec(check, index, &source.span(), &inline.exec);
+            Some(Source::Exec(inline_source(inline)))
+        }
+    }
+}
+
+/// An action command's action, bound to Enter (action-commands D1, D2).
+fn resolve_action_command(
+    check: &mut Checker<'_>,
+    index: usize,
+    def: &raw::CommandDef,
+    action: &toml::Spanned<ActionDef>,
+    sources: &BTreeMap<String, ExecSource>,
+    source_ids: &[&str],
+) -> Option<Action> {
+    let id = def.id.get_ref();
+    let mut ok = true;
+    if let Some(keyword) = &def.keyword {
+        check.report(
+            index,
+            &keyword.span(),
+            format!("action command `{id}` cannot have a keyword"),
+            Some("find it by name in root search, or give it a hotkey".to_owned()),
+        );
+        ok = false;
+    }
+    if let Some(first) = def.actions.first() {
+        check.report(
+            index,
+            &first.span(),
+            format!("action command `{id}` cannot also have `actions`"),
+            Some("use `source` for a list with actions".to_owned()),
+        );
+        ok = false;
+    }
+    if action.get_ref().push.is_some() {
+        check.report(
+            index,
+            &action.span(),
+            format!("action command `{id}` cannot push a list"),
+            Some("use `source` to open a list".to_owned()),
+        );
+        ok = false;
+    }
+    let mut resolved = resolve_action(
+        check,
+        index,
+        &action.span(),
+        action.get_ref(),
+        sources,
+        source_ids,
+    )?;
+    if action.get_ref().name.is_none() {
+        def.name.clone_into(&mut resolved.name);
+    }
+    resolved.keys = vec![KeyChord::enter()];
+    ok.then_some(resolved)
 }
 
 /// Checks and resolves `[[quicklink]]` tables against the commands' keywords
@@ -448,7 +534,8 @@ fn resolve_actions(
     source_ids: &[&str],
 ) -> Vec<Action> {
     if command.actions.is_empty() {
-        if let SourceRef::Name(name) = command.source.get_ref()
+        if let Some(source) = &command.source
+            && let SourceRef::Name(name) = source.get_ref()
             && let Some(builtin) = name.strip_prefix(PREFIX)
             && !builtins::default_actions(builtin).is_empty()
         {

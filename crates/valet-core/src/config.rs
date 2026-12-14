@@ -280,7 +280,7 @@ impl Config {
             add(&source.argv, format!("source {id}"));
         }
         for command in &self.commands {
-            if let Source::Exec(source) = &command.source
+            if let Some(Source::Exec(source)) = &command.source
                 && source.id.is_none()
             {
                 add(&source.argv, format!("command {}", command.id));
@@ -316,10 +316,23 @@ pub struct Command {
     pub icon: Option<Icon>,
     /// Arguments passed to plugins in `VALET_ARGS`.
     pub args: Map<String, Value>,
-    /// Where its items come from.
-    pub source: Source,
+    /// Where its items come from; `None` for an action command, whose one
+    /// action is in `actions`.
+    pub source: Option<Source>,
     /// What can be done with them; at least one, and one bound to `enter`.
     pub actions: Vec<Action>,
+}
+
+impl Command {
+    /// The action an action command runs (`action = { … }`).
+    #[must_use]
+    pub fn direct_action(&self) -> Option<&Action> {
+        if self.source.is_some() {
+            None
+        } else {
+            self.actions.first()
+        }
+    }
 }
 
 /// Where items come from.

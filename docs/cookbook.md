@@ -200,13 +200,34 @@ query source: `source = { exec = ["my-search", "{{query}}"], query = true }`.
 ## Reload the environment
 
 Valet reads `PATH` from your login shell when it starts. After installing a
-tool, run this instead of restarting Valet. The source is a program that
-prints one fixed item to act on.
+tool, run this instead of restarting Valet. An action command runs one
+action straight from root search: type `reload` and press Enter.
 
 ```toml
 [[command]]
 id = "reload-env"
 name = "Reload environment"
-source = { exec = ["echo", '{"id": "reload", "title": "Reload PATH from my login shell"}'] }
-actions = [{ key = "enter", run = "builtin:reload-environment" }]
+action = { run = "builtin:reload-environment" }
+```
+
+## Clear clipboard history from root search
+
+Type `clear` in root search, as in Alfred. Timed clears keep pinned
+entries; "everything" deletes them too, so it is listed last.
+
+```toml
+[[command]]
+id = "clear-clipboard-5m"
+name = "Clear clipboard: last 5 minutes"
+action = { run = "builtin:clipboard.clear", with = "5m" }
+
+[[command]]
+id = "clear-clipboard-15m"
+name = "Clear clipboard: last 15 minutes"
+action = { run = "builtin:clipboard.clear", with = "15m" }
+
+[[command]]
+id = "clear-clipboard-all"
+name = "Clear clipboard: everything"
+action = { run = "builtin:clipboard.clear", with = "all" }
 ```

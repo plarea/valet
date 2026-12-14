@@ -62,6 +62,20 @@ fn source_label(source: &Source) -> String {
     }
 }
 
+fn action_kind_label(kind: &ActionKind) -> String {
+    match kind {
+        ActionKind::Builtin { name, .. } => format!("{}{name}", builtins::PREFIX),
+        ActionKind::Exec { argv, .. } => {
+            let argv: Vec<&str> = argv
+                .iter()
+                .map(valet_core::template::Template::as_str)
+                .collect();
+            format!("exec {}", argv.join(" "))
+        }
+        ActionKind::Push { .. } => "push".to_owned(),
+    }
+}
+
 fn commands(config: &Config) -> Vec<Value> {
     config
         .commands
@@ -72,7 +86,14 @@ fn commands(config: &Config) -> Vec<Value> {
                 "name": command.name,
                 "keyword": command.keyword,
                 "hotkey": command.hotkey.as_ref().map(ToString::to_string),
-                "source": source_label(&command.source),
+                "source": command.source.as_ref().map_or_else(
+                    || {
+                        command.direct_action().map_or_else(String::new, |action| {
+                            format!("action {}", action_kind_label(&action.kind))
+                        })
+                    },
+                    source_label,
+                ),
             })
         })
         .collect()

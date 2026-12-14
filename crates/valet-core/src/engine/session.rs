@@ -664,10 +664,13 @@ impl Session {
         self.frecency.record(ROOT_NAMESPACE, id, now);
         // Opening from a hotkey starts over from the root.
         self.stack.truncate(1);
+        let Some(source) = command.source.clone() else {
+            return self.run_direct_action(command, now);
+        };
         let kind = FrameKind::Source {
             command: command.id.clone(),
             label: command.name.clone(),
-            source: command.source.clone(),
+            source,
             args: command.args.clone(),
         };
         let frame = self.new_frame(kind, vec![command.name.clone()], query.to_owned());
@@ -676,6 +679,22 @@ impl Session {
         let mut effects = vec![Effect::SaveFrecency];
         effects.extend(self.start_source(index, Duration::ZERO, false));
         self.rerank(now);
+        effects
+    }
+
+    /// Runs an action command's action with no item, from the root list
+    /// (action-commands D2, D3).
+    fn run_direct_action(&mut self, command: &Command, now: u64) -> Vec<Effect> {
+        let Some(action) = command.direct_action().cloned() else {
+            return Vec::new();
+        };
+        self.rerank(now);
+        let mut effects = vec![Effect::SaveFrecency];
+        let context = Value::Object(Map::new());
+        match self.action_effect(&action, &command.id, None, &context, now) {
+            Ok(more) => effects.extend(more),
+            Err(failure) => self.fail(&action.name, &failure),
+        }
         effects
     }
 
@@ -856,7 +875,7 @@ impl Session {
         self.frecency.record(&command, item.id.as_str(), now);
         let mut effects = vec![Effect::SaveFrecency];
         let context = serde_json::to_value(&item).unwrap_or(Value::Null);
-        match self.action_effect(&action, &command, &item, &context, now) {
+        match self.action_effect(&action, &command, Some(&item), &context, now) {
             Ok(more) => effects.extend(more),
             Err(failure) => self.fail(&action.name, &failure),
         }
@@ -867,7 +886,7 @@ impl Session {
         &mut self,
         action: &Action,
         command: &str,
-        item: &Item,
+        item: Option<&Item>,
         context: &Value,
         now: u64,
     ) -> Result<Vec<Effect>, Failure> {
@@ -903,7 +922,8 @@ impl Session {
             }
             ActionKind::Push { source, args } => {
                 let args = render_args(args, context)?;
-                return Ok(self.push_source(command, source, args, item, now));
+                let crumb = item.map_or_else(|| action.name.clone(), |item| item.title.clone());
+                return Ok(self.push_source(command, source, args, crumb, now));
             }
         };
         self.actions_in_flight += 1;
@@ -911,7 +931,7 @@ impl Session {
             frame,
             name: action.name.clone(),
             kind,
-            items: vec![item.clone()],
+            items: item.into_iter().cloned().collect(),
         })])
     }
 
@@ -920,12 +940,12 @@ impl Session {
         command: &str,
         source: &Source,
         args: Map<String, Value>,
-        item: &Item,
+        crumb: String,
         now: u64,
     ) -> Vec<Effect> {
         let label = source_label(source);
         let mut crumbs = self.top().crumbs.clone();
-        crumbs.push(item.title.clone());
+        crumbs.push(crumb);
         crumbs.push(label.clone());
         let kind = FrameKind::Source {
             command: command.to_owned(),
