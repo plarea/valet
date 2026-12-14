@@ -5,13 +5,18 @@ configuration lives entirely in plain text. Every workflow is a small pipeline:
 
 > **a source produces items → you search them → an action does something with the selected item**
 
-This document describes the architecture, the planned features, and the
-non-functional requirements. Individual decisions are recorded as ADRs in
-[`decisions/`](decisions/README.md); behavior is specified and changed through
-OpenSpec in [`/openspec`](../openspec/).
+This document explains the shape of Valet and why: the model, the
+architecture and the non-functional requirements. It is an overview, not the
+source of truth for details:
 
-- Status: draft
-- Last updated: 2026-12-13
+- **Behavior** is specified in [`openspec/specs/`](../openspec/specs/) and
+  changed only through OpenSpec changes.
+- **Formats and commands** are documented in [`reference/`](reference/):
+  configuration, items, plugin protocol, environment, CLI and launcher. When
+  this document and a reference page disagree, the reference page wins.
+- **Decisions** are ADRs in [`decisions/`](decisions/README.md).
+- Status: living overview; Milestones 0–3 are implemented
+- Last updated: 2026-12-14
 
 ## Table of contents
 
@@ -197,6 +202,8 @@ If an action prints items to stdout, Valet **pushes them as a new list**
 | `VALET_COMMAND` | ID of the command being run |
 | `VALET_CACHE_DIR` | A per-command directory the plugin may use for its own caching |
 
+The complete list is in [`reference/protocol.md`](reference/protocol.md).
+
 ### 4.4 Rules
 
 The full rules are in the `plugin-protocol` spec; plugin authors should read
@@ -208,8 +215,11 @@ The full rules are in the `plugin-protocol` spec; plugin authors should read
 - Cancelled runs are terminated, along with their whole process group.
 - Lines that are not valid items are reported (with line number) by
   `valet run` and `valet doctor`, and skipped by the launcher.
-- Directives are lines with a `"$valet"` key. Protocol version 1 defines
-  `notify`, `set-query` and `stay`, e.g. `{"$valet": "notify", "message": "Copied"}`.
+- Directives are lines with a `"$valet"` key, e.g.
+  `{"$valet": "notify", "message": "Copied"}`. The vocabulary (`notify`,
+  `set-query`, `stay`, `reload`) is listed in the protocol reference.
+- A command may also name a **preview program**, which gets the selected item
+  on stdin and prints one preview object for the details pane.
 
 ### 4.5 Built-ins
 
@@ -255,7 +265,7 @@ so the config sits with other dotfiles and is easy to version.
 ### 5.2 Example
 
 ```toml
-#:schema https://valet.example/schema/v1/config.json
+#:schema ./schema.json
 
 [settings]
 hotkey = "alt+space"
@@ -297,8 +307,9 @@ Notes:
   Template values are substituted into individual arguments only.
 - `item` maps arbitrary JSON output (one object per line or a top-level array)
   into items, so tools like `gh --json` can be used without `jq`.
-- The config is described by a published **JSON Schema**, which drives editor
-  validation, `valet validate`, and the reference docs.
+- The config is described by a **JSON Schema** (`valet schema`; `valet init`
+  writes it next to the config as `schema.json`) for editor validation.
+  `valet validate` checks the same rules and more.
 - Config is **hot-reloaded**. Errors appear in the launcher and in
   `valet validate`; they are never silently ignored.
 
@@ -379,7 +390,8 @@ crates/
   `valet-core`.
 - **Visual design:** the "Native — core flow" screens of the
   [Valet launcher design canvas](https://claude.ai/code/artifact/01bae888-e8f8-4652-8a52-c62cb8c0f9d6) (root, typing, command results,
-  ⌘K actions, drill-down, refresh error; dark and light). The other directions
+  ⌘K actions, drill-down, refresh error; dark and light) and its split-screen
+  details pane. The other directions
   on that canvas (Terminal, Brass) are explorations, not targets.
 
 ---
@@ -404,21 +416,14 @@ with an explanation of why.
 
 ## 9. CLI
 
-The `valet` CLI is a first-class interface for humans, scripts and agents;
-see [`reference/cli.md`](reference/cli.md).
+The `valet` CLI is a first-class interface for humans, scripts and agents.
+It works on the configuration directly and does not need the app running. The
+main loop is `validate` (errors with `file:line:column` and a hint), `run`
+(a command's ranked results, or an action, with `--dry-run`), `doctor` (the
+resolved environment) and `list` (introspection). The full command list is
+in [`reference/cli.md`](reference/cli.md).
 
-| Command | Purpose |
-| --- | --- |
-| `valet validate [--json]` | Validate config against the schema and semantic rules. Errors include file, line, and a suggested fix, e.g. `unknown action "brower.open" — did you mean "browser.open"?` |
-| `valet doctor [--json]` | Resolved environment and where each value came from; missing executables; permission status; config errors |
-| `valet run <command> [--query Q] [--json]` | Run a command's source headlessly and print the items the launcher would show, in ranked order |
-| `valet run <command> --select <id> --action <key>` | Run an action headlessly (with `--dry-run` showing what would execute) |
-| `valet list commands\|sources\|actions [--json]` | Introspect everything available, including built-ins |
-| `valet docs [topic]` | Print the bundled reference docs |
-| `valet schema` | Print the config JSON Schema |
-| `valet init` | Create a starter config with examples and `AGENTS.md` |
-
-All machine-readable output is stable, versioned JSON.
+All machine-readable output is stable JSON.
 
 ---
 
@@ -459,9 +464,9 @@ the root explains the workflow (OpenSpec, ADRs, `just` recipes).
 - **No shell interpolation.** `exec` is an argument array; template values
   are substituted into single arguments, so a repo named `x; rm -rf ~` stays
   one argument. Running a shell is explicit: `exec = ["sh", "-c", "…"]`.
-- **Secrets in the Keychain**, referenced from config, e.g.
-  `GITHUB_TOKEN = { keychain = "valet/github" }`, never written in plain text.
-  Prefer existing tool auth (e.g. `gh`'s) where possible.
+- **Secrets stay out of the config.** Prefer existing tool auth (e.g.
+  `gh`'s). Keychain references in `[env]` are planned, not implemented (see
+  Later in §14).
 - **Clipboard privacy**: concealed/transient pasteboard entries are never
   stored; history size and retention are configurable; history can be cleared.
 - **No network access** by Valet itself, other than what user plugins do.
@@ -478,9 +483,7 @@ See [ADR-0002](decisions/0002-use-openspec-for-spec-driven-development.md).
 - Every feature or behavior change starts as an OpenSpec change in
   `openspec/changes/<name>/` (proposal, spec deltas, design, tasks), is
   reviewed before code is written, implemented, then archived into the specs.
-- Planned capabilities (spec names): `item-model`, `plugin-protocol`,
-  `configuration`, `environment`, `engine`, `ranking`, `launcher-ui`, `cli`,
-  `builtin-apps`, `builtin-clipboard`, `tabs-plugin`, `agent-docs`.
+- The current capabilities are the directories of `openspec/specs/`.
 - `openspec validate --all` runs in `just check` and CI.
 
 ### 12.2 Architecture decisions with MADR
@@ -496,11 +499,14 @@ See [ADR-0001](decisions/0001-use-madr-for-architecture-decisions.md).
 
 ```text
 docs/
-├── design.md          # this document
+├── design.md          # this document: overview and rationale
+├── install.md         # installing Valet.app and the CLI
+├── cookbook.md        # copyable recipes, validated by tests
+├── cookbook/bin/      # the recipes' plugin scripts
+├── reference/         # configuration, items, protocol, environment, CLI, launcher
+├── llms.txt           # generated: `valet docs all`
 ├── decisions/         # ADRs (MADR)
-├── notes/             # informal notes and brainstorms; not authoritative
-├── guides/            # (later) user guides and cookbook
-└── reference/         # (later) generated config/CLI/protocol reference
+└── notes/             # informal notes and brainstorms; not authoritative
 ```
 
 Add subdirectories when a category has several documents; don't pre-create empty ones.
@@ -533,7 +539,6 @@ one command.**
 | Rust formatting | `rustfmt` (`rustfmt.toml`) | `cargo fmt --check` |
 | Rust lints | `clippy` | Lints configured once in `[workspace.lints]`; warnings are errors in CI |
 | Tests | `cargo-nextest` | Faster, isolated test runner; doc tests via `cargo test --doc` |
-| Snapshot tests | `insta` | Added with the first snapshot tests (CLI output, schema, protocol errors) |
 | Coverage | `cargo-llvm-cov` | Reported in CI; threshold decided later |
 | Dependency policy | `cargo-deny` | Licenses, security advisories, banned/duplicate crates, allowed sources |
 | Unused dependencies | `cargo-machete` | Keeps the dependency tree clean |
@@ -585,7 +590,7 @@ portability promise honest.
 Each item is planned as an **OpenSpec change** (`openspec/changes/<name>`).
 The order is chosen to prove the riskiest parts (window UX, protocol) first.
 
-**Status (2026-12-13):** Milestones 0–3 are implemented; each change is
+**Status (2026-12-14):** Milestones 0–3 are implemented; each change is
 archived under `openspec/changes/archive/`. Additions along the way:
 `root-apps` (apps in root search) and `builtin-paste` (split out of
 `builtin-clipboard`). In `builtin-core-actions`, "shell run" is an `exec`
@@ -646,11 +651,15 @@ app, and the launcher's new rows and default keys.
 14. **`cookbook`**: GitHub repos/PRs, clone URLs, and other recipes, all
     validated in CI.
 
+Since then: root search ordered by use, quicklinks (web searches), `valet
+source`, the `reload` directive, and the details pane with previews.
+
 ### Later
 
 - Multi-select UI.
 - TypeScript and/or Lua SDK packages.
-- Query-source helpers (calculator, web search).
+- A calculator query source (web searches are quicklinks).
+- Keychain references for secrets in `[env]`.
 - Linux platform implementation.
 
 ---
@@ -660,7 +669,7 @@ app, and the launcher's new rows and default keys.
 | Question | Where it gets decided |
 | --- | --- |
 | ~~Web frontend toolchain for the Tauri UI~~ | Decided: [ADR-0011](decisions/0011-launcher-frontend-toolchain.md) |
-| Directive vocabulary and exact protocol error semantics | `plugin-protocol` change |
-| Should sources stream live updates while the panel is open (e.g. tabs changing)? | `plugin-protocol` change |
+| ~~Directive vocabulary and exact protocol error semantics~~ | Decided: `plugin-protocol` spec and [`reference/protocol.md`](reference/protocol.md) |
+| Should sources stream live updates while the panel is open (e.g. tabs changing)? | Open. A source runs when its list opens; the `reload` directive and ⌘R run it again |
 | TypeScript vs. Lua for the optional SDK (or both) | Later ADR |
-| Coverage threshold | After Milestone 1 |
+| Coverage threshold | Open; coverage is reported in CI without a threshold |
