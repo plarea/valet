@@ -13,7 +13,7 @@ use super::{
 };
 use crate::builtins::{self, Kind};
 use crate::cache;
-use crate::config::{Action, ActionKind, Command, Config, KeyChord, Quicklink, Source};
+use crate::config::{Action, ActionKind, Command, Config, EscapeMode, KeyChord, Quicklink, Source};
 use crate::frecency::Frecency;
 use crate::item::{Item, ItemId};
 use crate::matcher::fuzzy;
@@ -588,6 +588,9 @@ impl Session {
             return Vec::new();
         }
         self.notice = None;
+        if self.config.escape == EscapeMode::Close {
+            return vec![Effect::Close];
+        }
         if !self.top().query.is_empty() {
             return self.set_query("", now);
         }

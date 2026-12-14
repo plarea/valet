@@ -64,6 +64,7 @@ item = { id = "{{url}}", title = "#{{number}} {{title}}" }
 | `hotkey` | `"alt+space"` | Global key chord that opens the launcher |
 | `clipboard_history` | `500` | Most unpinned clipboard history entries kept; `0` turns recording off |
 | `apps_in_root` | `true` | Show installed apps (`builtin:apps`) under "Applications" when typing in root search |
+| `escape` | `"back"` | What Escape does: `"back"` clears the query, then goes back a level, then hides; `"close"` hides at once |
 | `launch_at_login` | `true` | Start Valet.app when you log in (applied when the app starts or reloads the config) |
 
 ## `[env]`

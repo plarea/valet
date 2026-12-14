@@ -77,6 +77,9 @@ pub struct Settings {
     pub clipboard_history: Option<u32>,
     /// Whether Valet.app starts when you log in. Default: `true`.
     pub launch_at_login: Option<bool>,
+    /// What Escape does: `back` clears the query, then goes back a level,
+    /// then closes; `close` closes at once. Default: `back`.
+    pub escape: Option<super::EscapeMode>,
 }
 
 /// An environment variable value.

@@ -68,6 +68,7 @@ item = { id = "{{url}}", title = "#{{number}} {{title}}" }
 | `hotkey` | `"alt+space"` | Global key chord that opens the launcher |
 | `clipboard_history` | `500` | Most unpinned clipboard history entries kept; `0` turns recording off |
 | `apps_in_root` | `true` | Show installed apps (`builtin:apps`) under "Applications" when typing in root search |
+| `escape` | `"back"` | What Escape does: `"back"` clears the query, then goes back a level, then hides; `"close"` hides at once |
 | `launch_at_login` | `true` | Start Valet.app when you log in (applied when the app starts or reloads the config) |
 
 ## `[env]`
@@ -945,7 +946,7 @@ builds, `VALET_SHOW_ON_START=1` shows the panel at startup.
 | ⌘K | Open or close the action palette |
 | ⌘R | Retry the source, ignoring the cache |
 | ⌘, ⌃ or ⌥ chords | Run the action bound to that key; other chords (⌘A, ⌘V) edit text |
-| esc | Close the palette, clear the query, go back, or hide |
+| esc | Close the palette, clear the query, go back, or hide; with `[settings] escape = "close"`, close the palette or hide |
 
 Click a row to select it; double-click to run its Enter action. Hiding the
 launcher returns focus to the previous app and resets it to the root list.

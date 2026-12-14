@@ -4,7 +4,7 @@ use serde::Serialize;
 
 use super::session::{FrameKind, RootEntry, Session};
 use super::{SourceState, VIEW_ROWS};
-use crate::config::{Command, KeyChord, Quicklink, Source};
+use crate::config::{Command, EscapeMode, KeyChord, Quicklink, Source};
 use crate::item::Icon;
 
 /// Everything the launcher shows for the top frame.
@@ -330,7 +330,12 @@ impl Session {
             crumbs: frame.crumbs.clone(),
             query: frame.query.clone(),
             placeholder,
-            escape: if depth > 2 { "esc back" } else { "esc" }.to_owned(),
+            escape: if depth > 2 && self.config.escape == EscapeMode::Back {
+                "esc back"
+            } else {
+                "esc"
+            }
+            .to_owned(),
             sections,
             selected,
             matched: frame.ranked.len(),
@@ -475,7 +480,7 @@ impl Session {
             ];
         }
         let mut parts = Vec::new();
-        if self.stack.len() > 2 {
+        if self.stack.len() > 2 && self.config.escape == EscapeMode::Back {
             let back = &frame.crumbs[frame.crumbs.len().saturating_sub(2)];
             parts.push(StatusPart::keyed("esc", format!("Back to {back}")));
         } else {

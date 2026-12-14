@@ -1091,3 +1091,16 @@ fn quicklink_hotkey_types_the_keyword() {
 fn session_root_crumbs() -> Vec<String> {
     session().view(NOW).crumbs
 }
+
+#[test]
+fn escape_close_mode_closes_at_once() {
+    let config = format!("[settings]\nescape = \"close\"\n{CONFIG}");
+    let mut session = Session::new(load(&config), env(), Frecency::new(), None, NOW);
+    session.open_command("repos", "", NOW);
+    session.set_query("val", NOW);
+    session.toggle_palette();
+    // The palette closes first.
+    assert_eq!(session.escape(NOW), []);
+    assert_eq!(session.escape(NOW), [Effect::Close]);
+    assert_eq!(session.view(NOW).escape, "esc");
+}

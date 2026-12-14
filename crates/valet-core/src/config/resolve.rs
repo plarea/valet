@@ -86,6 +86,9 @@ fn resolve_main_tables(check: &mut Checker<'_>, config: &mut Config) {
                 if let Some(launch) = settings.get_ref().launch_at_login {
                     config.launch_at_login = launch;
                 }
+                if let Some(escape) = settings.get_ref().escape {
+                    config.escape = escape;
+                }
             } else {
                 check.report(
                     index,

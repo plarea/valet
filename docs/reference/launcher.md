@@ -27,7 +27,7 @@ builds, `VALET_SHOW_ON_START=1` shows the panel at startup.
 | ⌘K | Open or close the action palette |
 | ⌘R | Retry the source, ignoring the cache |
 | ⌘, ⌃ or ⌥ chords | Run the action bound to that key; other chords (⌘A, ⌘V) edit text |
-| esc | Close the palette, clear the query, go back, or hide |
+| esc | Close the palette, clear the query, go back, or hide; with `[settings] escape = "close"`, close the palette or hide |
 
 Click a row to select it; double-click to run its Enter action. Hiding the
 launcher returns focus to the previous app and resets it to the root list.

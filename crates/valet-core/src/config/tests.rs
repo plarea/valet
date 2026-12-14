@@ -656,3 +656,13 @@ fn launch_at_login_setting() {
     let config = load_ok(&[("valet.toml", "[settings]\nlaunch_at_login = false\n")]);
     assert!(!config.launch_at_login);
 }
+
+#[test]
+fn escape_setting() {
+    use crate::config::EscapeMode;
+    assert_eq!(load_ok(&[("valet.toml", "")]).escape, EscapeMode::Back);
+    let config = load_ok(&[("valet.toml", "[settings]\nescape = \"close\"\n")]);
+    assert_eq!(config.escape, EscapeMode::Close);
+    let problem = one_problem(&[("valet.toml", "[settings]\nescape = \"exit\"\n")]);
+    assert_eq!(problem.line, Some(2), "{problem:?}");
+}

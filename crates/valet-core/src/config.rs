@@ -157,6 +157,8 @@ pub struct Config {
     pub clipboard_history: u32,
     /// Whether Valet.app starts at login (`[settings] launch_at_login`).
     pub launch_at_login: bool,
+    /// What Escape does (`[settings] escape`).
+    pub escape: EscapeMode,
     /// `[env]`, values unexpanded, arrays joined with `:`.
     pub env: BTreeMap<String, String>,
     /// Commands, in file order.
@@ -165,6 +167,19 @@ pub struct Config {
     pub sources: BTreeMap<String, ExecSource>,
     /// Quicklinks, in file order.
     pub quicklinks: Vec<Quicklink>,
+}
+
+/// What Escape does in the launcher.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize, Serialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum EscapeMode {
+    /// Clear the query, then go back a level, then close.
+    #[default]
+    Back,
+    /// Close the launcher.
+    Close,
 }
 
 /// A URL opened from root search (`[[quicklink]]`).
@@ -236,6 +251,7 @@ impl Config {
             hotkey: DEFAULT_HOTKEY.parse().expect("the default hotkey is valid"),
             apps_in_root: true,
             launch_at_login: true,
+            escape: EscapeMode::Back,
             clipboard_history: DEFAULT_CLIPBOARD_HISTORY,
             env: BTreeMap::new(),
             commands: Vec::new(),
