@@ -27,6 +27,30 @@ test("every view has exactly the fields of the View typedef in main.js", () => {
   }
 });
 
+test("nested view objects have the fields the frontend reads", () => {
+  // Literal lists of what main.js reads; a renamed field in Rust fails here.
+  const keys = (object) => Object.keys(object).sort();
+  const row = ["icon", "id", "keys", "keyword", "positions", "subtitle", "title"];
+  const banner = ["detail", "log", "message", "title"];
+  const panes = {
+    ready: ["body", "header", "kind", "meta"],
+    loading: ["kind", "program"],
+    empty: ["kind", "message", "meta"],
+    failed: ["detail", "kind", "log", "message", "meta", "title"],
+  };
+  for (const [name, view] of Object.entries(views)) {
+    for (const each of rows(view)) assert.deepEqual(keys(each), row, name);
+    if (view.banner) assert.deepEqual(keys(view.banner), banner, name);
+    if (view.preview) assert.deepEqual(keys(view.preview), panes[view.preview.kind], name);
+    if (view.preview?.header) assert.deepEqual(keys(view.preview.header), ["icon", "title", "url"], name);
+    for (const action of view.actions) assert.deepEqual(keys(action), ["index", "keys", "name", "positions", "push"]);
+  }
+  assert.ok(
+    Object.values(views).some((view) => view.banner),
+    "no fixture has a banner",
+  );
+});
+
 test("the frontend draws every preview kind the engine sends", () => {
   const kinds = new Set();
   for (const view of Object.values(views)) {
@@ -73,11 +97,11 @@ test("highlight segments rebuild the title with the engine's positions in bold",
 
 test("positions after an emoji are counted in code points", () => {
   const row = rows(views.highlights).find((row) => row.title.startsWith("🎉"));
-  const bold = segments(row.title, row.positions).filter((run) => run.bold);
-  assert.deepEqual(
-    bold.map((run) => run.text),
-    ["no"],
-  );
+  const bold = segments(row.title, row.positions)
+    .filter((run) => run.bold)
+    .map((run) => run.text)
+    .join("");
+  assert.equal(bold, "no");
 });
 
 test("key symbols match the engine's", () => {
