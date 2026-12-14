@@ -29,3 +29,4 @@ specified in [`/openspec/specs`](../../openspec/specs/)
 | [0006](0006-resolve-login-shell-environment.md) | Run plugins with the user's login shell environment | accepted |
 | [0007](0007-deterministic-tooling.md) | Pinned, scripted tooling with `just` as the single entry point | accepted |
 | [0008](0008-launcher-ui-toolkit.md) | Launcher UI toolkit: Tauri | accepted |
+| [0009](0009-tokio-async-runtime.md) | Use Tokio as the async runtime | accepted |
