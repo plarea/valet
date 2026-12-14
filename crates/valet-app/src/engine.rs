@@ -206,7 +206,7 @@ async fn paste_into_previous_app() {
     }
 }
 
-/// Loads the root list's apps (after the state is managed, inside the async
+/// Loads root search's apps (after the state is managed, inside the async
 /// runtime, which the driver needs).
 #[allow(
     clippy::unused_async,

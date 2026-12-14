@@ -7,7 +7,7 @@ runs sources and actions. The UI and `valet run` are views of it.
 
 ## Requirements
 
-### Requirement: Root list
+### Requirement: Root search
 
 A new session SHALL show the configured commands as rows (name, a source
 label, keyword and hotkey) in a section named `Commands`. Enter SHALL open the
@@ -166,12 +166,12 @@ reach the selection.
 - **WHEN** 37 items are loaded and 4 match the query
 - **THEN** the view reports matched 4 and total 37 with 4 rows
 
-### Requirement: Apps in the root list
+### Requirement: Apps in root search
 
 When `apps_in_root` is on, starting a session SHALL load `builtin:apps` into
-the root list. A failure SHALL be ignored (no banner at the root list). With a
+root search. A failure SHALL be ignored (no banner in root search). With a
 non-empty root query, matching apps SHALL follow the matching commands in a
-section named `Applications`, ranked by match and root-list frecency. A
+section named `Applications`, ranked by match and root search frecency. A
 selected app SHALL have the default actions of `builtin:apps`.
 
 #### Scenario: Typing shows apps
@@ -183,7 +183,7 @@ selected app SHALL have the default actions of `builtin:apps`.
 
 #### Scenario: Enter opens an app
 
-- **WHEN** the app `Clock` is selected in the root list and Enter is pressed
+- **WHEN** the app `Clock` is selected in root search and Enter is pressed
 - **THEN** `builtin:app.open` runs on `Clock`
 
 #### Scenario: Empty query
@@ -214,7 +214,7 @@ then `Paste`, so the launcher hides before the keystroke is sent.
 
 ### Requirement: Running action commands
 
-Enter (or Tab) on an action command in the root list, or its hotkey, SHALL run its action with no selected item and an empty template context, record the command's frecency, and stay on the root list showing the action's notifications unless the action closes the launcher.
+Enter (or Tab) on an action command in root search, or its hotkey, SHALL run its action with no selected item and an empty template context, record the command's frecency, and stay in root search showing the action's notifications unless the action closes the launcher.
 
 #### Scenario: Clear from root search
 

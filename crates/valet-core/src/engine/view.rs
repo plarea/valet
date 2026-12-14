@@ -10,7 +10,7 @@ use crate::item::Icon;
 /// Everything the launcher shows for the top frame.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct View {
-    /// Breadcrumb chips; empty at the root list.
+    /// Breadcrumb chips; empty in root search.
     pub crumbs: Vec<String>,
     /// The query.
     pub query: String,
@@ -169,7 +169,7 @@ fn item_row(item: &crate::item::Item, ranked: &crate::ranking::Ranked) -> Row {
     }
 }
 
-/// The root list's rows grouped into sections: consecutive rows with the
+/// Root search's rows grouped into sections: consecutive rows with the
 /// same label (`Commands`, `Quick links`, `Applications`) share one.
 fn root_sections(rows: Vec<Row>, labels: &[&str]) -> Vec<Section> {
     let mut sections: Vec<Section> = Vec::new();
@@ -356,7 +356,7 @@ impl Session {
             selected,
             matched: frame.ranked.len(),
             total,
-            // The root list's apps load quietly.
+            // Root search's apps load quietly.
             state: if at_root {
                 SourceState::Idle
             } else {

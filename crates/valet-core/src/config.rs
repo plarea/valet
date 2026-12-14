@@ -213,7 +213,7 @@ impl Quicklink {
             .unwrap_or_else(|_| self.url.as_str().to_owned())
     }
 
-    /// The frecency id of the quicklink in the root list.
+    /// The frecency id of the quicklink in root search.
     #[must_use]
     pub fn frecency_id(&self) -> String {
         format!("quicklink:{}", self.keyword)
@@ -301,7 +301,7 @@ impl Config {
     }
 }
 
-/// A command shown in the launcher's root list.
+/// A command shown in root search.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Command {
     /// Unique id.

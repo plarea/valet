@@ -37,14 +37,14 @@ pub const QUERY_DEBOUNCE: Duration = Duration::from_millis(150);
 /// Rows included in a [`View`].
 pub const VIEW_ROWS: usize = 100;
 
-/// The frecency namespace for commands chosen from the root list.
+/// The frecency namespace for commands chosen from root search.
 pub const ROOT_NAMESPACE: &str = "@root";
 
 /// Where a frame's items stand.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SourceState {
-    /// Nothing to load (the root list, pushed action results).
+    /// Nothing to load (root search, pushed action results).
     Idle,
     /// Running, no items yet.
     Loading,

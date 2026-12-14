@@ -23,7 +23,7 @@ icon. The window SHALL start hidden.
 ### Requirement: Hotkeys
 
 The launcher hotkey (`settings.hotkey`, default `alt+space`) SHALL show the
-panel at the root list, or hide it when it is visible and focused. A command's
+panel in root search, or hide it when it is visible and focused. A command's
 `hotkey` SHALL show the panel with that command open.
 
 #### Scenario: Command hotkey
@@ -35,13 +35,13 @@ panel at the root list, or hide it when it is visible and focused. A command's
 
 Showing the panel SHALL focus its search field. Hiding it (Escape at the
 root, an action that closes, or losing focus) SHALL return focus to the
-previously active app and reset the session to the root list with an empty
+previously active app and reset the session to root search with an empty
 query.
 
 #### Scenario: Escape returns focus
 
 - **WHEN** the panel was opened over a text editor and Escape is pressed at
-  the root list
+  root search
 - **THEN** the panel hides and the text editor is focused again
 
 ### Requirement: Rendering
@@ -53,7 +53,7 @@ the Enter action, and the action palette.
 
 #### Scenario: Typing highlights
 
-- **WHEN** the query is `cl` at the root list
+- **WHEN** the query is `cl` in root search
 - **THEN** the `Clipboard history` row shows `Cl` in bold and the footer
   shows `⇥ Search in Clipboard history`
 
@@ -72,7 +72,7 @@ stderr line, Retry (⌘R) and Open log. The search row SHALL end in an `esc` or
 
 #### Scenario: Command row
 
-- **WHEN** the root list shows `Plarea repos` with keyword `gh`
+- **WHEN** root search shows `Plarea repos` with keyword `gh`
 - **THEN** its row shows a `gh` pill
 
 ### Requirement: Appearance

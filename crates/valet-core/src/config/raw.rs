@@ -92,7 +92,7 @@ pub enum EnvValue {
     Many(Vec<String>),
 }
 
-/// A command: what appears in the launcher's root list.
+/// A command: what appears in root search.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CommandDef {

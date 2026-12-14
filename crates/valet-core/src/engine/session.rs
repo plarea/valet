@@ -94,11 +94,11 @@ pub struct Session {
     pub(super) palette: Option<Palette>,
     pub(super) notice: Option<Notice>,
     actions_in_flight: usize,
-    /// The actions of an app selected in the root list.
+    /// The actions of an app selected in root search.
     root_actions: Vec<Action>,
 }
 
-/// A row of the root list.
+/// A row in root search.
 #[derive(Debug, Clone, Copy)]
 pub(super) enum RootEntry<'a> {
     /// A command.
@@ -110,7 +110,7 @@ pub(super) enum RootEntry<'a> {
 }
 
 impl Session {
-    /// A session at the root list. `plugin_cache` is the directory under
+    /// A session in root search. `plugin_cache` is the directory under
     /// which each command gets its `VALET_CACHE_DIR`.
     #[must_use]
     pub fn new(
@@ -138,7 +138,7 @@ impl Session {
         session
     }
 
-    /// The effects that load the root list's apps (when `apps_in_root` is
+    /// The effects that load root search's apps (when `apps_in_root` is
     /// on). The launcher calls this once after [`Self::new`].
     pub fn start(&mut self) -> Vec<Effect> {
         if !self.config.apps_in_root {
@@ -195,7 +195,7 @@ impl Session {
             })
     }
 
-    /// Whether the top frame is the root list.
+    /// Whether the top frame is root search.
     #[must_use]
     pub fn at_root(&self) -> bool {
         self.stack.len() == 1
@@ -241,7 +241,7 @@ impl Session {
         self.rerank_frame(index, now);
     }
 
-    /// The root list's ranking: commands, then (with a query) the active
+    /// Root search's ranking: commands, then (with a query) the active
     /// quicklink or matching quicklinks, then matching apps.
     fn rank_root(&self, now: u64) -> Vec<Ranked> {
         let active = self.active_quicklink().map(|(link, _)| link);
@@ -353,7 +353,7 @@ impl Session {
         frame.selected = frame.selected.min(frame.ranked.len().saturating_sub(1));
     }
 
-    /// The selected item of the top frame; in the root list, the selected
+    /// The selected item of the top frame; in root search, the selected
     /// app (commands are not items).
     #[must_use]
     pub fn selected_item(&self) -> Option<&Item> {
@@ -383,7 +383,7 @@ impl Session {
         }
     }
 
-    /// What root-list index `index` refers to: commands come first, then
+    /// What index `index` in root search refers to: commands come first, then
     /// quicklinks, then apps.
     pub(super) fn root_entry(&self, index: usize) -> Option<RootEntry<'_>> {
         let commands = self.config.commands.len();
@@ -415,7 +415,7 @@ impl Session {
         Some((index, term.trim()))
     }
 
-    /// Shows the root list with `<keyword> ` typed (a quicklink hotkey).
+    /// Shows root search with `<keyword> ` typed (a quicklink hotkey).
     pub fn start_quicklink(&mut self, keyword: &str, now: u64) -> Vec<Effect> {
         let mut effects = self.reset(now);
         effects.extend(self.set_query(&format!("{keyword} "), now));
@@ -548,7 +548,7 @@ impl Session {
         self.key(&enter, now).unwrap_or_default()
     }
 
-    /// Tab at the root list: open the selected command with the query.
+    /// Tab in root search: open the selected command with the query.
     pub fn tab(&mut self, now: u64) -> Vec<Effect> {
         if !self.at_root() || self.palette.is_some() {
             return Vec::new();
@@ -603,7 +603,7 @@ impl Session {
         vec![Effect::Cancel { frame: frame.id }]
     }
 
-    /// Returns to the root list with an empty query, as when the launcher
+    /// Returns to root search with an empty query, as when the launcher
     /// hides; cancels the runs of the frames it closes.
     pub fn reset(&mut self, now: u64) -> Vec<Effect> {
         self.palette = None;
@@ -652,7 +652,7 @@ impl Session {
 
     // ----- commands and sources -------------------------------------------
 
-    /// Opens command `id` with `query`, as from the root list or its
+    /// Opens command `id` with `query`, as from root search or its
     /// hotkey. Unknown ids do nothing.
     pub fn open_command(&mut self, id: &str, query: &str, now: u64) -> Vec<Effect> {
         let config = Arc::clone(&self.config);
@@ -682,7 +682,7 @@ impl Session {
         effects
     }
 
-    /// Runs an action command's action with no item, from the root list
+    /// Runs an action command's action with no item, from root search
     /// (action-commands D2, D3).
     fn run_direct_action(&mut self, command: &Command, now: u64) -> Vec<Effect> {
         let Some(action) = command.direct_action().cloned() else {
@@ -834,7 +834,7 @@ impl Session {
 
     // ----- actions ----------------------------------------------------------
 
-    /// The actions of the top frame's command; at the root list, the app
+    /// The actions of the top frame's command; in root search, the app
     /// actions when an app is selected, else none.
     #[must_use]
     pub fn actions(&self) -> &[Action] {

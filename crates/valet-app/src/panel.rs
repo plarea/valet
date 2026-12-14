@@ -39,7 +39,7 @@ fn active(app: &AppHandle) -> bool {
     })
 }
 
-/// Resets the session to the root list and hides the launcher.
+/// Resets the session to root search and hides the launcher.
 pub fn close(app: &AppHandle) {
     if !window(app).is_some_and(|window| window.is_visible().unwrap_or(false)) {
         return;
@@ -55,7 +55,7 @@ pub fn close(app: &AppHandle) {
     });
 }
 
-/// The launcher hotkey: show the root list, or hide when in front.
+/// The launcher hotkey: show root search, or hide when in front.
 pub fn toggle(app: &AppHandle) {
     if active(app) {
         close(app);
@@ -78,7 +78,7 @@ pub fn open_command(app: &AppHandle, id: String) {
     show(app);
 }
 
-/// A quicklink hotkey: shows the root list with `<keyword> ` typed.
+/// A quicklink hotkey: shows root search with `<keyword> ` typed.
 pub fn start_quicklink(app: &AppHandle, keyword: String) {
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {

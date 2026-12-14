@@ -138,7 +138,7 @@ modifier keys, and an action palette (`cmd+k`) listing all of them.
 ### 3.4 Command
 
 A **command** is the user-facing unit: a name, an optional hotkey and/or
-keyword, one source, and its actions. Commands are what appear in the root
+keyword, one source, and its actions. Commands are what appear in root
 search when Valet opens.
 
 ### 3.5 Pipeline definition vs. launcher state

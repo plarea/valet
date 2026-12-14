@@ -832,7 +832,7 @@ fn app(name: &str) -> Item {
     item
 }
 
-/// A session whose root list has loaded `apps`.
+/// A session whose root search has loaded `apps`.
 fn with_root_apps(apps: Vec<Item>) -> Session {
     let mut session = session();
     let effects = session.start();

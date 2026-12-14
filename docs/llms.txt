@@ -993,11 +993,11 @@ builds, `VALET_SHOW_ON_START=1` shows the panel at startup.
 
 | Key | Does |
 | --- | --- |
-| `settings.hotkey` (default ⌥Space) | Show the launcher at the root list, or hide it |
+| `settings.hotkey` (default ⌥Space) | Show the launcher in root search, or hide it |
 | A command's `hotkey` | Show the launcher with that command open |
-| Typing | Search; at the root list, `<keyword>` opens the command with that keyword, and `<quicklink keyword> <term>` (e.g. `npm react`) offers to search for the term |
+| Typing | Search; in root search, `<keyword>` opens the command with that keyword, and `<quicklink keyword> <term>` (e.g. `npm react`) offers to search for the term |
 | ↑ ↓ or ⌃P ⌃N | Move the selection (also in the action palette) |
-| ↵ | Run the Enter action (at the root list: open the command) |
+| ↵ | Run the Enter action (in root search: open the command) |
 | ⇥ | Open the selected command with the current query |
 | ⌘K | Open or close the action palette |
 | ⌘R | Retry the source, ignoring the cache |
@@ -1005,7 +1005,7 @@ builds, `VALET_SHOW_ON_START=1` shows the panel at startup.
 | esc | Close the palette, clear the query, go back, or hide; with `[settings] escape = "close"`, close the palette or hide |
 
 Click a row to select it; double-click to run its Enter action. Hiding the
-launcher returns focus to the previous app and resets it to the root list.
+launcher returns focus to the previous app and resets it to root search.
 
 ## Working on the frontend
 
