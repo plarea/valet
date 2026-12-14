@@ -1,4 +1,4 @@
-//! Global hotkeys: the launcher hotkey and command hotkeys.
+//! Global hotkeys: the launcher hotkey, command and quicklink hotkeys.
 
 use tauri::{AppHandle, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
@@ -12,7 +12,7 @@ use crate::panel;
 /// Failures become a notice.
 pub fn register(app: &AppHandle) {
     let state = app.state::<AppState>();
-    let (launcher, commands) = {
+    let (launcher, commands, quicklinks) = {
         let engine = state.lock();
         let config = engine.session.config();
         let commands: Vec<(String, KeyChord)> = config
@@ -20,7 +20,12 @@ pub fn register(app: &AppHandle) {
             .iter()
             .filter_map(|command| Some((command.id.clone(), command.hotkey.clone()?)))
             .collect();
-        (config.hotkey.clone(), commands)
+        let quicklinks: Vec<(String, KeyChord)> = config
+            .quicklinks
+            .iter()
+            .filter_map(|link| Some((link.keyword.clone(), link.hotkey.clone()?)))
+            .collect();
+        (config.hotkey.clone(), commands, quicklinks)
     };
     let shortcuts = app.global_shortcut();
     let _ = shortcuts.unregister_all();
@@ -36,6 +41,16 @@ pub fn register(app: &AppHandle) {
         let result = shortcuts.on_shortcut(accelerator(&chord).as_str(), move |app, _, event| {
             if event.state == ShortcutState::Pressed {
                 panel::open_command(app, id.clone());
+            }
+        });
+        if let Err(err) = result {
+            failed.push(format!("{chord}: {err}"));
+        }
+    }
+    for (keyword, chord) in quicklinks {
+        let result = shortcuts.on_shortcut(accelerator(&chord).as_str(), move |app, _, event| {
+            if event.state == ShortcutState::Pressed {
+                panel::start_quicklink(app, keyword.clone());
             }
         });
         if let Err(err) = result {

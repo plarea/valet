@@ -78,6 +78,18 @@ pub fn open_command(app: &AppHandle, id: String) {
     show(app);
 }
 
+/// A quicklink hotkey: shows the root list with `<keyword> ` typed.
+pub fn start_quicklink(app: &AppHandle, keyword: String) {
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let state = handle.state::<AppState>();
+        let mut engine = state.lock();
+        let effects = engine.session.start_quicklink(&keyword, unix_now());
+        engine::apply(&handle, &mut engine, effects);
+    });
+    show(app);
+}
+
 /// Centers the window horizontally, a fifth of the way down the screen with
 /// the pointer.
 fn place(app: &AppHandle, window: &WebviewWindow) {

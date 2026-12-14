@@ -463,3 +463,20 @@ fn llms_txt_is_current() {
         "docs/llms.txt is out of date: run `just docs-gen`"
     );
 }
+
+#[test]
+fn list_quicklinks() {
+    let dir = TempDir::new().unwrap();
+    fs::write(
+        dir.path().join("valet.toml"),
+        "[[quicklink]]\nkeyword = \"npm\"\nname = \"npm\"\nurl = \"https://www.npmjs.com/search?q={{query}}\"\nhotkey = \"ctrl+alt+n\"\n",
+    )
+    .unwrap();
+    let path = dir.path().to_str().unwrap();
+    let output = valet(&["list", "quicklinks", "--config", path]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(
+        stdout(&output),
+        "npm <term>  npm  — https://www.npmjs.com/search?q={{query}}  hotkey: ctrl+alt+n\n"
+    );
+}

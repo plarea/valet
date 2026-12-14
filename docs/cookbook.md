@@ -154,19 +154,48 @@ actions = [
 ]
 ```
 
-## Web search (a query source)
+## Web searches (quicklinks)
 
-[`web-search`](cookbook/bin/web-search) turns the query into one item whose
-id is a search URL (needs `jq`).
+Type the keyword, a space and a term in root search: `npm react`, `gh
+tauri`, `mdn flexbox`. Enter opens the search in your default browser. A
+quicklink's `hotkey` opens the launcher with its keyword already typed.
 
 ```toml
-[[command]]
-id = "web"
-name = "Search the web"
-keyword = "w"
-source = { exec = ["web-search", "{{query}}"], query = true }
-actions = [{ key = "enter", run = "builtin:open" }]
+[[quicklink]]
+keyword = "npm"
+name = "npm"
+url = "https://www.npmjs.com/search?q={{query}}"
+hotkey = "ctrl+alt+n"
+
+[[quicklink]]
+keyword = "crate"
+name = "crates.io"
+url = "https://crates.io/search?q={{query}}"
+
+[[quicklink]]
+keyword = "ghs"
+name = "GitHub"
+url = "https://github.com/search?q={{query}}&type=repositories"
+
+[[quicklink]]
+keyword = "mdn"
+name = "MDN"
+url = "https://developer.mozilla.org/en-US/search?q={{query}}"
+
+[[quicklink]]
+keyword = "g"
+name = "Google"
+url = "https://www.google.com/search?q={{query}}"
+
+# Without {{query}} it is a bookmark: Enter opens it at once.
+[[quicklink]]
+keyword = "plarea"
+name = "Plarea on GitHub"
+url = "https://github.com/plarea"
 ```
+
+For a search that needs more than a URL, such as live suggestions, write a
+query source: `source = { exec = ["my-search", "{{query}}"], query = true }`.
 
 ## Reload the environment
 

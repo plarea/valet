@@ -13,9 +13,9 @@ use super::{
 };
 use crate::builtins::{self, Kind};
 use crate::cache;
-use crate::config::{Action, ActionKind, Command, Config, KeyChord, Source};
+use crate::config::{Action, ActionKind, Command, Config, KeyChord, Quicklink, Source};
 use crate::frecency::Frecency;
-use crate::item::Item;
+use crate::item::{Item, ItemId};
 use crate::matcher::fuzzy;
 use crate::protocol::{ActionResult, Context, Env, Invocation};
 use crate::ranking::{Candidate, Ranked, rank};
@@ -96,6 +96,17 @@ pub struct Session {
     actions_in_flight: usize,
     /// The actions of an app selected in the root list.
     root_actions: Vec<Action>,
+}
+
+/// A row of the root list.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum RootEntry<'a> {
+    /// A command.
+    Command(&'a Command),
+    /// A quicklink and its index in the config.
+    Quicklink(usize, &'a Quicklink),
+    /// An installed app.
+    App(&'a Item),
 }
 
 impl Session {
@@ -230,46 +241,88 @@ impl Session {
         self.rerank_frame(index, now);
     }
 
+    /// The root list's ranking: commands, then (with a query) the active
+    /// quicklink or matching quicklinks, then matching apps.
+    fn rank_root(&self, now: u64) -> Vec<Ranked> {
+        let active = self.active_quicklink().map(|(link, _)| link);
+        let frame = &self.stack[0];
+        let keywords: Vec<Vec<String>> = self
+            .config
+            .commands
+            .iter()
+            .map(|command| command.keyword.iter().cloned().collect())
+            .collect();
+        let candidates: Vec<Candidate<'_>> = self
+            .config
+            .commands
+            .iter()
+            .zip(&keywords)
+            .map(|(command, keywords)| Candidate {
+                title: &command.name,
+                keywords,
+                frecency: self.frecency.value(ROOT_NAMESPACE, &command.id, now),
+            })
+            .collect();
+        let mut ranked = rank(&candidates, &frame.query);
+        if !frame.query.is_empty() {
+            let commands = self.config.commands.len();
+            if let Some(link) = active {
+                // `npm react`: the keyword search goes first.
+                ranked.insert(
+                    0,
+                    Ranked {
+                        index: commands + link,
+                        positions: Vec::new(),
+                        score: f64::MAX,
+                    },
+                );
+            } else {
+                let keywords: Vec<Vec<String>> = self
+                    .config
+                    .quicklinks
+                    .iter()
+                    .map(|link| vec![link.keyword.clone()])
+                    .collect();
+                let links: Vec<Candidate<'_>> = self
+                    .config
+                    .quicklinks
+                    .iter()
+                    .zip(&keywords)
+                    .map(|(link, keywords)| Candidate {
+                        title: &link.name,
+                        keywords,
+                        frecency: self
+                            .frecency
+                            .value(ROOT_NAMESPACE, &link.frecency_id(), now),
+                    })
+                    .collect();
+                ranked.extend(rank(&links, &frame.query).into_iter().map(|mut link| {
+                    link.index += commands;
+                    link
+                }));
+            }
+            let offset = commands + self.config.quicklinks.len();
+            let apps: Vec<Candidate<'_>> = frame
+                .items
+                .iter()
+                .map(|item| Candidate {
+                    title: &item.title,
+                    keywords: &item.keywords,
+                    frecency: self.frecency.value(ROOT_NAMESPACE, item.id.as_str(), now),
+                })
+                .collect();
+            ranked.extend(rank(&apps, &frame.query).into_iter().map(|mut app| {
+                app.index += offset;
+                app
+            }));
+        }
+        ranked
+    }
+
     fn rerank_frame(&mut self, index: usize, now: u64) {
         let frame = &self.stack[index];
         let ranked = match &frame.kind {
-            FrameKind::Root => {
-                let keywords: Vec<Vec<String>> = self
-                    .config
-                    .commands
-                    .iter()
-                    .map(|command| command.keyword.iter().cloned().collect())
-                    .collect();
-                let candidates: Vec<Candidate<'_>> = self
-                    .config
-                    .commands
-                    .iter()
-                    .zip(&keywords)
-                    .map(|(command, keywords)| Candidate {
-                        title: &command.name,
-                        keywords,
-                        frecency: self.frecency.value(ROOT_NAMESPACE, &command.id, now),
-                    })
-                    .collect();
-                let mut ranked = rank(&candidates, &frame.query);
-                if !frame.query.is_empty() {
-                    let offset = self.config.commands.len();
-                    let apps: Vec<Candidate<'_>> = frame
-                        .items
-                        .iter()
-                        .map(|item| Candidate {
-                            title: &item.title,
-                            keywords: &item.keywords,
-                            frecency: self.frecency.value(ROOT_NAMESPACE, item.id.as_str(), now),
-                        })
-                        .collect();
-                    ranked.extend(rank(&apps, &frame.query).into_iter().map(|mut app| {
-                        app.index += offset;
-                        app
-                    }));
-                }
-                ranked
-            }
+            FrameKind::Root => self.rank_root(now),
             kind if kind.is_query_source() => frame
                 .items
                 .iter()
@@ -307,19 +360,102 @@ impl Session {
         let frame = self.top();
         let ranked = frame.ranked.get(frame.selected)?;
         if matches!(frame.kind, FrameKind::Root) {
-            let index = ranked.index.checked_sub(self.config.commands.len())?;
-            return frame.items.get(index);
+            return match self.root_entry(ranked.index)? {
+                RootEntry::App(item) => Some(item),
+                _ => None,
+            };
         }
         frame.items.get(ranked.index)
     }
 
-    fn selected_command(&self) -> Option<&Command> {
+    fn selected_root_entry(&self) -> Option<RootEntry<'_>> {
         let frame = self.top();
         if !matches!(frame.kind, FrameKind::Root) {
             return None;
         }
-        let ranked = frame.ranked.get(frame.selected)?;
-        self.config.commands.get(ranked.index)
+        self.root_entry(frame.ranked.get(frame.selected)?.index)
+    }
+
+    fn selected_command(&self) -> Option<&Command> {
+        match self.selected_root_entry()? {
+            RootEntry::Command(command) => Some(command),
+            _ => None,
+        }
+    }
+
+    /// What root-list index `index` refers to: commands come first, then
+    /// quicklinks, then apps.
+    pub(super) fn root_entry(&self, index: usize) -> Option<RootEntry<'_>> {
+        let commands = self.config.commands.len();
+        let links = self.config.quicklinks.len();
+        if index < commands {
+            self.config.commands.get(index).map(RootEntry::Command)
+        } else if index < commands + links {
+            Some(RootEntry::Quicklink(
+                index - commands,
+                &self.config.quicklinks[index - commands],
+            ))
+        } else {
+            self.stack[0]
+                .items
+                .get(index - commands - links)
+                .map(RootEntry::App)
+        }
+    }
+
+    /// The quicklink whose keyword starts the root query (`npm react`), and
+    /// the trimmed term after it.
+    pub(super) fn active_quicklink(&self) -> Option<(usize, &str)> {
+        let (keyword, term) = self.stack[0].query.split_once(' ')?;
+        let index = self
+            .config
+            .quicklinks
+            .iter()
+            .position(|link| link.keyword == keyword)?;
+        Some((index, term.trim()))
+    }
+
+    /// Shows the root list with `<keyword> ` typed (a quicklink hotkey).
+    pub fn start_quicklink(&mut self, keyword: &str, now: u64) -> Vec<Effect> {
+        let mut effects = self.reset(now);
+        effects.extend(self.set_query(&format!("{keyword} "), now));
+        effects
+    }
+
+    /// Enter on a quicklink: open its URL, or type its keyword when it still
+    /// needs a term.
+    fn run_quicklink(&mut self, index: usize, now: u64) -> Vec<Effect> {
+        let Some(link) = self.config.quicklinks.get(index).cloned() else {
+            return Vec::new();
+        };
+        let term = self
+            .active_quicklink()
+            .filter(|(active, _)| *active == index)
+            .map(|(_, term)| term.to_owned());
+        let url = match (link.takes_query(), term) {
+            (false, _) => link.url_for(""),
+            (true, Some(term)) if !term.is_empty() => link.url_for(&term),
+            (true, Some(_)) => return Vec::new(),
+            (true, None) => return self.set_query(&format!("{} ", link.keyword), now),
+        };
+        let Some(id) = ItemId::new(url.clone()) else {
+            return Vec::new();
+        };
+        self.frecency
+            .record(ROOT_NAMESPACE, &link.frecency_id(), now);
+        self.actions_in_flight += 1;
+        vec![
+            Effect::SaveFrecency,
+            Effect::RunAction(ActionRun {
+                frame: self.stack[0].id,
+                name: link.name.clone(),
+                kind: ActionRunKind::Builtin {
+                    name: "open".to_owned(),
+                    with: Some(url),
+                },
+                items: vec![Item::new(id, link.name)],
+            }),
+        ]
     }
 
     // ----- input ---------------------------------------------------------
@@ -401,6 +537,9 @@ impl Session {
                 .map(|(index, _)| *index);
             return index.map_or_else(Vec::new, |index| self.run_action(index, now));
         }
+        if let Some(RootEntry::Quicklink(index, _)) = self.selected_root_entry() {
+            return self.run_quicklink(index, now);
+        }
         if self.at_root() && self.selected_item().is_none() {
             let query = String::new();
             return self.open_selected_command(&query, now);
@@ -413,6 +552,10 @@ impl Session {
     pub fn tab(&mut self, now: u64) -> Vec<Effect> {
         if !self.at_root() || self.palette.is_some() {
             return Vec::new();
+        }
+        if let Some(RootEntry::Quicklink(_, link)) = self.selected_root_entry() {
+            let query = format!("{} ", link.keyword);
+            return self.set_query(&query, now);
         }
         let query = self.top().query.clone();
         self.open_selected_command(&query, now)

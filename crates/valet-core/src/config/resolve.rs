@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use super::raw::{self, ActionDef, EnvValue, ExecSourceDef, SourceDef, SourceRef};
 use super::{
     Action, ActionKind, Command, Config, ExecSource, ItemMapping, KeyChord, Loaded, Problem,
-    Source, line_column,
+    Quicklink, Source, line_column,
 };
 use crate::builtins::{self, Kind, PREFIX};
 use crate::suggest::closest;
@@ -59,7 +59,8 @@ pub(super) fn resolve(dir: PathBuf, files: &[Loaded]) -> Result<Config, Vec<Prob
     config.files = files.iter().map(|file| file.path.clone()).collect();
     resolve_main_tables(&mut check, &mut config);
     let source_ids = resolve_sources(&mut check, &mut config);
-    resolve_commands(&mut check, &mut config, &source_ids);
+    let used = resolve_commands(&mut check, &mut config, &source_ids);
+    resolve_quicklinks(&mut check, &mut config, used);
     if check.problems.is_empty() {
         Ok(config)
     } else {
@@ -162,7 +163,11 @@ struct Used<'a> {
     hotkeys: HashMap<KeyChord, Seen>,
 }
 
-fn resolve_commands(check: &mut Checker<'_>, config: &mut Config, source_ids: &[&str]) {
+fn resolve_commands<'a>(
+    check: &mut Checker<'a>,
+    config: &mut Config,
+    source_ids: &[&str],
+) -> Used<'a> {
     let files = check.files;
     let mut used = Used::default();
     for (index, loaded) in files.iter().enumerate() {
@@ -198,6 +203,72 @@ fn resolve_commands(check: &mut Checker<'_>, config: &mut Config, source_ids: &[
                     actions,
                 });
             }
+        }
+    }
+    used
+}
+
+/// Checks and resolves `[[quicklink]]` tables against the commands' keywords
+/// and hotkeys.
+fn resolve_quicklinks<'a>(check: &mut Checker<'a>, config: &mut Config, mut used: Used<'a>) {
+    let files = check.files;
+    for (index, loaded) in files.iter().enumerate() {
+        for def in &loaded.file.quicklinks {
+            let keyword = def.keyword.get_ref().as_str();
+            if keyword.is_empty() || keyword.chars().any(char::is_whitespace) {
+                check.report(
+                    index,
+                    &def.keyword.span(),
+                    format!("quicklink keyword `{keyword}` must be one word"),
+                    Some("e.g. `npm`; the search term follows after a space".to_owned()),
+                );
+            } else if let Some((first_file, first_span)) = used.keywords.get(keyword) {
+                let first = check.location(*first_file, first_span);
+                check.report(
+                    index,
+                    &def.keyword.span(),
+                    format!("keyword `{keyword}` is already used at {first}"),
+                    None,
+                );
+            } else {
+                used.keywords.insert(keyword, (index, def.keyword.span()));
+            }
+            if let Some(other) = def.url.get_ref().paths().find(|path| *path != "query") {
+                check.report(
+                    index,
+                    &def.url.span(),
+                    format!("quicklink url may only use {{{{query}}}}, not {{{{{other}}}}}"),
+                    None,
+                );
+            }
+            if let Some(hotkey) = &def.hotkey {
+                if hotkey.get_ref() == &config.hotkey {
+                    check.report(
+                        index,
+                        &hotkey.span(),
+                        format!("hotkey `{}` is the launcher hotkey", hotkey.get_ref()),
+                        None,
+                    );
+                } else if let Some((first_file, first_span)) = used.hotkeys.get(hotkey.get_ref()) {
+                    let first = check.location(*first_file, first_span);
+                    check.report(
+                        index,
+                        &hotkey.span(),
+                        format!("hotkey `{}` is already used at {first}", hotkey.get_ref()),
+                        None,
+                    );
+                } else {
+                    used.hotkeys
+                        .insert(hotkey.get_ref().clone(), (index, hotkey.span()));
+                }
+            }
+            config.quicklinks.push(Quicklink {
+                keyword: keyword.to_owned(),
+                name: def.name.clone(),
+                url: def.url.get_ref().clone(),
+                icon: def.icon.clone(),
+                hotkey: def.hotkey.as_ref().map(|hotkey| hotkey.get_ref().clone()),
+            });
         }
     }
 }

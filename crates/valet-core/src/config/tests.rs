@@ -570,3 +570,73 @@ fn browser_tabs_defaults_copy_the_url() {
     assert_eq!(name, "copy");
     assert_eq!(with.as_ref().unwrap().to_string(), "{{data.url}}");
 }
+
+#[test]
+fn quicklinks_load_and_encode() {
+    let config = load_ok(&[(
+        "valet.toml",
+        r#"
+[[quicklink]]
+keyword = "npm"
+name = "npm"
+url = "https://www.npmjs.com/search?q={{query}}"
+hotkey = "ctrl+alt+n"
+
+[[quicklink]]
+keyword = "cal"
+name = "Calendar"
+url = "https://calendar.google.com"
+"#,
+    )]);
+    let npm = &config.quicklinks[0];
+    assert!(npm.takes_query());
+    assert_eq!(npm.url_for("react"), "https://www.npmjs.com/search?q=react");
+    assert_eq!(
+        npm.url_for("a b&c/é"),
+        "https://www.npmjs.com/search?q=a%20b%26c%2F%C3%A9"
+    );
+    assert_eq!(npm.hotkey, Some("ctrl+alt+n".parse().unwrap()));
+    assert!(!config.quicklinks[1].takes_query());
+}
+
+#[test]
+fn quicklink_problems() {
+    let problems = problems(&[(
+        "valet.toml",
+        r#"
+[[command]]
+id = "repos"
+name = "Repos"
+keyword = "gh"
+hotkey = "ctrl+alt+g"
+source = { exec = ["x"] }
+actions = [{ run = "builtin:open" }]
+
+[[quicklink]]
+keyword = "gh"
+name = "GitHub"
+url = "https://github.com/search?q={{query}}"
+hotkey = "ctrl+alt+g"
+
+[[quicklink]]
+keyword = "two words"
+name = "Bad"
+url = "https://example.com/{{title}}"
+"#,
+    )]);
+    let messages: Vec<&str> = problems
+        .iter()
+        .map(|problem| problem.message.as_str())
+        .collect();
+    assert_eq!(messages.len(), 4, "{messages:#?}");
+    assert!(messages[0].starts_with("keyword `gh` is already used at"));
+    assert!(messages[1].starts_with("hotkey `ctrl+alt+g` is already used at"));
+    assert_eq!(
+        messages[2],
+        "quicklink keyword `two words` must be one word"
+    );
+    assert_eq!(
+        messages[3],
+        "quicklink url may only use {{query}}, not {{title}}"
+    );
+}

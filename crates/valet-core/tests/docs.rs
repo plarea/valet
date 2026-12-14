@@ -68,6 +68,10 @@ fn cookbook_recipes_are_valid() {
         fs::write(dir.path().join("valet.toml"), recipe).unwrap();
         let config = config::load(dir.path())
             .unwrap_or_else(|problems| panic!("cookbook block {}: {problems:#?}", index + 1));
-        assert!(!config.commands.is_empty(), "cookbook block {}", index + 1);
+        assert!(
+            !config.commands.is_empty() || !config.quicklinks.is_empty(),
+            "cookbook block {}",
+            index + 1
+        );
     }
 }

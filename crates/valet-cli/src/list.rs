@@ -1,4 +1,4 @@
-//! `valet list`: commands, sources and actions.
+//! `valet list`: commands, sources, actions and quicklinks.
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -19,6 +19,8 @@ pub enum What {
     Sources,
     /// Built-in actions and each command's actions.
     Actions,
+    /// Quicklinks (keyword searches and bookmarks).
+    Quicklinks,
 }
 
 /// Lists `what`; returns whether the config loaded.
@@ -34,6 +36,7 @@ pub fn run(dir: &Path, what: What, as_json: bool) -> bool {
         What::Commands => commands(&config),
         What::Sources => sources(&config),
         What::Actions => actions(&config),
+        What::Quicklinks => quicklinks(&config),
     };
     if as_json {
         println!("{}", Value::Array(entries));
@@ -70,6 +73,21 @@ fn commands(config: &Config) -> Vec<Value> {
                 "keyword": command.keyword,
                 "hotkey": command.hotkey.as_ref().map(ToString::to_string),
                 "source": source_label(&command.source),
+            })
+        })
+        .collect()
+}
+
+fn quicklinks(config: &Config) -> Vec<Value> {
+    config
+        .quicklinks
+        .iter()
+        .map(|link| {
+            json!({
+                "keyword": link.keyword,
+                "name": link.name,
+                "url": link.url.as_str(),
+                "hotkey": link.hotkey.as_ref().map(ToString::to_string),
             })
         })
         .collect()
@@ -155,6 +173,13 @@ fn line(entry: &Value) -> String {
             keys.join(", "),
             field("description")
         );
+    }
+    if let Some(url) = entry.get("url").and_then(Value::as_str) {
+        let mut text = format!("{} <term>  {}  — {url}", field("keyword"), field("name"));
+        if let Some(hotkey) = entry["hotkey"].as_str() {
+            let _ = write!(text, "  hotkey: {hotkey}");
+        }
+        return text;
     }
     if entry.get("source").is_some() {
         let mut text = format!("{}  {}  — {}", field("id"), field("name"), field("source"));

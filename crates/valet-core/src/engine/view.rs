@@ -2,9 +2,9 @@
 
 use serde::Serialize;
 
-use super::session::{FrameKind, Session};
+use super::session::{FrameKind, RootEntry, Session};
 use super::{SourceState, VIEW_ROWS};
-use crate::config::{Command, KeyChord, Source};
+use crate::config::{Command, KeyChord, Quicklink, Source};
 use crate::item::Icon;
 
 /// Everything the launcher shows for the top frame.
@@ -169,28 +169,65 @@ fn item_row(item: &crate::item::Item, ranked: &crate::ranking::Ranked) -> Row {
     }
 }
 
-/// The root list's rows split into `Commands` and `Applications` (ranked
-/// commands come first, then apps, whose indices start at `commands`).
-fn root_sections(
-    mut rows: Vec<Row>,
-    commands: usize,
-    ranked: &[crate::ranking::Ranked],
-) -> Vec<Section> {
-    let split = ranked
-        .iter()
-        .take(rows.len())
-        .take_while(|ranked| ranked.index < commands)
-        .count();
-    let apps = rows.split_off(split);
-    [("Commands", rows), ("Applications", apps)]
-        .into_iter()
-        .filter(|(_, rows)| !rows.is_empty())
-        .map(|(label, rows)| Section {
-            label: label.to_owned(),
-            dimmed: false,
-            rows,
-        })
-        .collect()
+/// The root list's rows grouped into sections: consecutive rows with the
+/// same label (`Commands`, `Quick links`, `Applications`) share one.
+fn root_sections(rows: Vec<Row>, labels: &[&str]) -> Vec<Section> {
+    let mut sections: Vec<Section> = Vec::new();
+    for (row, label) in rows.into_iter().zip(labels) {
+        match sections.last_mut() {
+            Some(section) if section.label == *label => section.rows.push(row),
+            _ => sections.push(Section {
+                label: (*label).to_owned(),
+                dimmed: false,
+                rows: vec![row],
+            }),
+        }
+    }
+    sections
+}
+
+/// A quicklink row; `term` is set when the root query is its keyword search.
+fn quicklink_row(link: &Quicklink, term: Option<&str>, ranked: &crate::ranking::Ranked) -> Row {
+    let (title, subtitle) = match term {
+        Some("") => (
+            format!("Search {}…", link.name),
+            link.url.as_str().to_owned(),
+        ),
+        Some(term) => (
+            format!("Search {} for “{term}”", link.name),
+            link.url_for(term),
+        ),
+        None if link.takes_query() => (
+            link.name.clone(),
+            format!("Type “{} ” and a search term", link.keyword),
+        ),
+        None => (link.name.clone(), link.url_for("")),
+    };
+    let default = if link.takes_query() {
+        "search"
+    } else {
+        "globe"
+    };
+    Row {
+        id: link.frecency_id(),
+        title,
+        subtitle: Some(subtitle),
+        positions: if term.is_some() {
+            Vec::new()
+        } else {
+            ranked.positions.clone()
+        },
+        keyword: Some(link.keyword.clone()),
+        keys: link
+            .hotkey
+            .as_ref()
+            .map_or_else(Vec::new, KeyChord::symbols),
+        icon: Some(
+            link.icon
+                .clone()
+                .unwrap_or_else(|| Icon::Symbol(default.to_owned())),
+        ),
+    }
 }
 
 /// `just now`, `5 min ago`, `2 h ago`, `3 d ago`.
@@ -258,7 +295,17 @@ impl Session {
         let sections = if rows.is_empty() {
             Vec::new()
         } else if at_root {
-            root_sections(rows, self.config.commands.len(), &frame.ranked)
+            let kinds: Vec<&str> = frame
+                .ranked
+                .iter()
+                .take(rows.len())
+                .map(|ranked| match self.root_entry(ranked.index) {
+                    Some(RootEntry::Quicklink(..)) => "Quick links",
+                    Some(RootEntry::App(_)) => "Applications",
+                    _ => "Commands",
+                })
+                .collect();
+            root_sections(rows, &kinds)
         } else {
             vec![Section {
                 label: section_label.to_owned(),
@@ -321,11 +368,18 @@ impl Session {
             .iter()
             .take(limit)
             .filter_map(|ranked| {
-                if at_root && ranked.index >= self.config.commands.len() {
-                    let item = frame.items.get(ranked.index - self.config.commands.len())?;
-                    Some(item_row(item, ranked))
-                } else if at_root {
-                    let command = self.config.commands.get(ranked.index)?;
+                if at_root {
+                    let command = match self.root_entry(ranked.index)? {
+                        RootEntry::Command(command) => command,
+                        RootEntry::App(item) => return Some(item_row(item, ranked)),
+                        RootEntry::Quicklink(index, link) => {
+                            let term = self
+                                .active_quicklink()
+                                .filter(|(active, _)| *active == index)
+                                .map(|(_, term)| term);
+                            return Some(quicklink_row(link, term, ranked));
+                        }
+                    };
                     Some(Row {
                         id: command.id.clone(),
                         title: command.name.clone(),
@@ -367,8 +421,27 @@ impl Session {
 
     fn primary(&self) -> Option<String> {
         let frame = self.top();
-        if matches!(frame.kind, FrameKind::Root) && self.selected_item().is_none() {
-            return (!frame.ranked.is_empty()).then(|| "Open command".to_owned());
+        if matches!(frame.kind, FrameKind::Root) {
+            let selected = frame
+                .ranked
+                .get(frame.selected)
+                .and_then(|ranked| self.root_entry(ranked.index));
+            match selected {
+                Some(RootEntry::Command(_)) => return Some("Open command".to_owned()),
+                Some(RootEntry::Quicklink(index, link)) => {
+                    let active = self
+                        .active_quicklink()
+                        .filter(|(active, _)| *active == index);
+                    return match active {
+                        Some((_, "")) if link.takes_query() => None,
+                        Some(_) => Some("Search".to_owned()),
+                        None if link.takes_query() => Some("Type search".to_owned()),
+                        None => Some("Open".to_owned()),
+                    };
+                }
+                Some(RootEntry::App(_)) => {}
+                None => return None,
+            }
         }
         let enter = crate::config::KeyChord::enter();
         self.actions()
@@ -382,7 +455,7 @@ impl Session {
         if matches!(frame.kind, FrameKind::Root) {
             if !frame.query.is_empty()
                 && let Some(ranked) = frame.ranked.get(frame.selected)
-                && let Some(command) = self.config.commands.get(ranked.index)
+                && let Some(RootEntry::Command(command)) = self.root_entry(ranked.index)
             {
                 return vec![StatusPart::keyed(
                     "⇥",

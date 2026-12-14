@@ -210,3 +210,17 @@ the most unpinned clipboard entries kept. `0` SHALL turn recording off.
 
 - **WHEN** `valet.toml` has `[settings] clipboard_history = 0`
 - **THEN** the launcher records no clipboard changes
+
+### Requirement: Quicklink tables
+
+`[[quicklink]]` tables, allowed in `valet.toml` and `commands/*.toml`, SHALL
+have `keyword` (no whitespace), `name` and `url`, and MAY have `icon` and
+`hotkey`. `url` placeholders SHALL be limited to `{{query}}`. A keyword SHALL
+be unique across commands and quicklinks, and a hotkey unique across the
+launcher, commands and quicklinks; violations SHALL be reported with file and
+line.
+
+#### Scenario: Keyword clash
+
+- **WHEN** a command and a quicklink both use keyword `gh`
+- **THEN** `valet validate` reports the second use and where the first is

@@ -37,6 +37,31 @@ pub struct ConfigFile {
     /// action's `push`.
     #[serde(default, rename = "source")]
     pub sources: Vec<SourceDef>,
+    /// Keyword searches and bookmarks: typing `<keyword> <term>` in root
+    /// search opens `url` with the term.
+    #[serde(default, rename = "quicklink")]
+    pub quicklinks: Vec<QuicklinkDef>,
+}
+
+/// A quicklink: a URL opened from root search, e.g. `npm react`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct QuicklinkDef {
+    /// Typed before the search term, e.g. `npm`; no spaces. Unique across
+    /// commands and quicklinks.
+    #[schemars(with = "String")]
+    pub keyword: Spanned<String>,
+    /// Shown in the launcher, e.g. `npm`.
+    pub name: String,
+    /// The URL to open. `{{query}}` is replaced by the percent-encoded term;
+    /// without it, the quicklink is a bookmark.
+    #[schemars(with = "String")]
+    pub url: Spanned<Template>,
+    /// Icon shown next to the quicklink.
+    pub icon: Option<Icon>,
+    /// A global hotkey that opens the launcher with `<keyword> ` typed.
+    #[schemars(with = "Option<KeyChord>")]
+    pub hotkey: Option<Spanned<KeyChord>>,
 }
 
 /// General settings.

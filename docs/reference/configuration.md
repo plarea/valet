@@ -84,6 +84,30 @@ and `~` are expanded when the environment is resolved.
 | `icon` | no | `{ symbol = … }`, `{ path = … }`, `{ app = … }` or `{ emoji = … }` |
 | `args` | no | Table passed to plugins as JSON in `VALET_ARGS` |
 
+## `[[quicklink]]`
+
+A keyword search or bookmark opened from root search. Typing `npm react`
+shows "Search npm for “react”"; Enter opens the URL in your default browser.
+
+```toml
+[[quicklink]]
+keyword = "npm"
+name = "npm"
+url = "https://www.npmjs.com/search?q={{query}}"
+hotkey = "ctrl+alt+n"              # optional: opens the launcher with `npm ` typed
+```
+
+| Key | Required | Meaning |
+| --- | --- | --- |
+| `keyword` | yes | One word typed before the term; unique across commands and quicklinks |
+| `name` | yes | Shown in the launcher |
+| `url` | yes | `{{query}}` is replaced by the percent-encoded term; without it the quicklink is a bookmark that opens at once |
+| `icon` | no | As for commands |
+| `hotkey` | no | Global key chord that opens the launcher with `<keyword>` typed |
+
+Typing part of a quicklink's name also lists it; Enter or Tab fills in its
+keyword. Quicklinks may be in `valet.toml` or `commands/*.toml`.
+
 ## Sources
 
 An exec source (inline, or a `[[source]]` with an `id` and optional `name`):

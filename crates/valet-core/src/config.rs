@@ -147,6 +147,63 @@ pub struct Config {
     pub commands: Vec<Command>,
     /// Reusable sources by id.
     pub sources: BTreeMap<String, ExecSource>,
+    /// Quicklinks, in file order.
+    pub quicklinks: Vec<Quicklink>,
+}
+
+/// A URL opened from root search (`[[quicklink]]`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Quicklink {
+    /// Typed before the term, e.g. `npm`.
+    pub keyword: String,
+    /// Display name.
+    pub name: String,
+    /// The URL; its only placeholder is `{{query}}`.
+    pub url: Template,
+    /// Icon.
+    pub icon: Option<Icon>,
+    /// Global hotkey that opens the launcher with `<keyword> ` typed.
+    pub hotkey: Option<KeyChord>,
+}
+
+impl Quicklink {
+    /// Whether the URL takes a search term.
+    #[must_use]
+    pub fn takes_query(&self) -> bool {
+        self.url.paths().next().is_some()
+    }
+
+    /// The URL with `term` percent-encoded into `{{query}}`.
+    #[must_use]
+    pub fn url_for(&self, term: &str) -> String {
+        let context = serde_json::json!({ "query": percent_encode(term) });
+        self.url
+            .render(&context)
+            .unwrap_or_else(|_| self.url.as_str().to_owned())
+    }
+
+    /// The frecency id of the quicklink in the root list.
+    #[must_use]
+    pub fn frecency_id(&self) -> String {
+        format!("quicklink:{}", self.keyword)
+    }
+}
+
+/// Percent-encodes `text` for a URL: RFC 3986 unreserved characters are
+/// kept, every other byte of its UTF-8 becomes `%XX` (spaces `%20`).
+#[must_use]
+pub fn percent_encode(text: &str) -> String {
+    use std::fmt::Write as _;
+
+    let mut out = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+            out.push(char::from(byte));
+        } else {
+            let _ = write!(out, "%{byte:02X}");
+        }
+    }
+    out
 }
 
 impl Config {
@@ -166,6 +223,7 @@ impl Config {
             env: BTreeMap::new(),
             commands: Vec::new(),
             sources: BTreeMap::new(),
+            quicklinks: Vec::new(),
         }
     }
 

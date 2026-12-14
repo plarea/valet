@@ -88,6 +88,30 @@ and `~` are expanded when the environment is resolved.
 | `icon` | no | `{ symbol = … }`, `{ path = … }`, `{ app = … }` or `{ emoji = … }` |
 | `args` | no | Table passed to plugins as JSON in `VALET_ARGS` |
 
+## `[[quicklink]]`
+
+A keyword search or bookmark opened from root search. Typing `npm react`
+shows "Search npm for “react”"; Enter opens the URL in your default browser.
+
+```toml
+[[quicklink]]
+keyword = "npm"
+name = "npm"
+url = "https://www.npmjs.com/search?q={{query}}"
+hotkey = "ctrl+alt+n"              # optional: opens the launcher with `npm ` typed
+```
+
+| Key | Required | Meaning |
+| --- | --- | --- |
+| `keyword` | yes | One word typed before the term; unique across commands and quicklinks |
+| `name` | yes | Shown in the launcher |
+| `url` | yes | `{{query}}` is replaced by the percent-encoded term; without it the quicklink is a bookmark that opens at once |
+| `icon` | no | As for commands |
+| `hotkey` | no | Global key chord that opens the launcher with `<keyword>` typed |
+
+Typing part of a quicklink's name also lists it; Enter or Tab fills in its
+keyword. Quicklinks may be in `valet.toml` or `commands/*.toml`.
+
 ## Sources
 
 An exec source (inline, or a `[[source]]` with an `id` and optional `name`):
@@ -418,19 +442,48 @@ actions = [
 ]
 ```
 
-## Web search (a query source)
+## Web searches (quicklinks)
 
-[`web-search`](cookbook/bin/web-search) turns the query into one item whose
-id is a search URL (needs `jq`).
+Type the keyword, a space and a term in root search: `npm react`, `gh
+tauri`, `mdn flexbox`. Enter opens the search in your default browser. A
+quicklink's `hotkey` opens the launcher with its keyword already typed.
 
 ```toml
-[[command]]
-id = "web"
-name = "Search the web"
-keyword = "w"
-source = { exec = ["web-search", "{{query}}"], query = true }
-actions = [{ key = "enter", run = "builtin:open" }]
+[[quicklink]]
+keyword = "npm"
+name = "npm"
+url = "https://www.npmjs.com/search?q={{query}}"
+hotkey = "ctrl+alt+n"
+
+[[quicklink]]
+keyword = "crate"
+name = "crates.io"
+url = "https://crates.io/search?q={{query}}"
+
+[[quicklink]]
+keyword = "ghs"
+name = "GitHub"
+url = "https://github.com/search?q={{query}}&type=repositories"
+
+[[quicklink]]
+keyword = "mdn"
+name = "MDN"
+url = "https://developer.mozilla.org/en-US/search?q={{query}}"
+
+[[quicklink]]
+keyword = "g"
+name = "Google"
+url = "https://www.google.com/search?q={{query}}"
+
+# Without {{query}} it is a bookmark: Enter opens it at once.
+[[quicklink]]
+keyword = "plarea"
+name = "Plarea on GitHub"
+url = "https://github.com/plarea"
 ```
+
+For a search that needs more than a URL, such as live suggestions, write a
+query source: `source = { exec = ["my-search", "{{query}}"], query = true }`.
 
 ## Reload the environment
 
@@ -680,7 +733,7 @@ one JSON document for scripts and agents.
 | `valet doctor [--json]` | Show the plugin environment: login shell capture, `PATH` with where each entry came from, config problems, programs that can't be found. See [environment](environment.md). |
 | `valet run <command> [-q <query>] [--json]` | Run a command's source the way the launcher does (environment, cache, mapping, ranking) and print the results, best first. `--json` prints the launcher's view: rows with highlight positions, counts, state, actions. Exit 1 if the source fails. |
 | `valet run <command> --select <id> --action <key or name> [--dry-run]` | Run an action on one item. `--action` takes a key chord (`cmd+c`, `enter`) or an action name. `--dry-run` prints what would run (built-in and value, or argv, args and stdin) without running it. |
-| `valet list commands\|sources\|actions [--json]` | List configured commands, built-in and configured sources, and built-in and configured actions. |
+| `valet list commands\|sources\|actions\|quicklinks [--json]` | List configured commands, built-in and configured sources, built-in and configured actions, and quicklinks. |
 | `valet schema` | Print the JSON Schema of config files. |
 | `valet init [--force]` | Create the config directory with a starter `valet.toml` (never overwritten), `AGENTS.md` and `schema.json` (rewritten with `--force`). The launcher does this on first start. |
 | `valet docs [topic]` | List the reference topics, or print one (`configuration`, `builtins`, `cookbook`, `items`, `protocol`, `environment`, `cli`, `launcher`); `all` prints everything, as in [`llms.txt`](../llms.txt). |
@@ -731,7 +784,7 @@ builds, `VALET_SHOW_ON_START=1` shows the panel at startup.
 | --- | --- |
 | `settings.hotkey` (default ⌥Space) | Show the launcher at the root list, or hide it |
 | A command's `hotkey` | Show the launcher with that command open |
-| Typing | Search; at the root list, `<keyword>` opens the command with that keyword |
+| Typing | Search; at the root list, `<keyword>` opens the command with that keyword, and `<quicklink keyword> <term>` (e.g. `npm react`) offers to search for the term |
 | ↑ ↓ | Move the selection |
 | ↵ | Run the Enter action (at the root list: open the command) |
 | ⇥ | Open the selected command with the current query |

@@ -11,7 +11,7 @@ one JSON document for scripts and agents.
 | `valet doctor [--json]` | Show the plugin environment: login shell capture, `PATH` with where each entry came from, config problems, programs that can't be found. See [environment](environment.md). |
 | `valet run <command> [-q <query>] [--json]` | Run a command's source the way the launcher does (environment, cache, mapping, ranking) and print the results, best first. `--json` prints the launcher's view: rows with highlight positions, counts, state, actions. Exit 1 if the source fails. |
 | `valet run <command> --select <id> --action <key or name> [--dry-run]` | Run an action on one item. `--action` takes a key chord (`cmd+c`, `enter`) or an action name. `--dry-run` prints what would run (built-in and value, or argv, args and stdin) without running it. |
-| `valet list commands\|sources\|actions [--json]` | List configured commands, built-in and configured sources, and built-in and configured actions. |
+| `valet list commands\|sources\|actions\|quicklinks [--json]` | List configured commands, built-in and configured sources, built-in and configured actions, and quicklinks. |
 | `valet schema` | Print the JSON Schema of config files. |
 | `valet init [--force]` | Create the config directory with a starter `valet.toml` (never overwritten), `AGENTS.md` and `schema.json` (rewritten with `--force`). The launcher does this on first start. |
 | `valet docs [topic]` | List the reference topics, or print one (`configuration`, `builtins`, `cookbook`, `items`, `protocol`, `environment`, `cli`, `launcher`); `all` prints everything, as in [`llms.txt`](../llms.txt). |

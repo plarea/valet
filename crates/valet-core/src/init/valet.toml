@@ -30,6 +30,12 @@ keyword = "t"
 source = "builtin:browser-tabs"
 args = { browser = "Brave Browser" }
 
+# Web searches: type `g rust traits` in the launcher and press Enter.
+[[quicklink]]
+keyword = "g"
+name = "Google"
+url = "https://www.google.com/search?q={{query}}"
+
 # Your own commands: any program that prints JSON items, one per line.
 # Put scripts in bin/ (it is on Valet's PATH). `valet docs cookbook` has more.
 #

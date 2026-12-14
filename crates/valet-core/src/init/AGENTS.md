@@ -51,6 +51,12 @@ A **command** is a **source** of items plus **actions** on the selected item.
   `builtin:browser-tabs`) come with default actions when `actions` is left
   out.
 
+## Quicklinks
+
+`[[quicklink]]` tables (`keyword`, `name`, `url` with `{{query}}`, optional
+`hotkey`) open a URL from root search: `npm react` opens npm's search for
+"react". `valet list quicklinks` shows them.
+
 ## More
 
 `valet docs` lists the reference topics: `valet docs configuration`,

@@ -984,3 +984,110 @@ fn paste_outcome_closes_then_pastes() {
     );
     assert_eq!(effects, [Effect::Close, Effect::Paste]);
 }
+
+const QUICKLINKS: &str = r#"
+[[quicklink]]
+keyword = "npm"
+name = "npm"
+url = "https://www.npmjs.com/search?q={{query}}"
+
+[[quicklink]]
+keyword = "news"
+name = "Hacker News"
+url = "https://news.ycombinator.com"
+"#;
+
+fn with_quicklinks() -> Session {
+    let config = format!("{CONFIG}{QUICKLINKS}");
+    Session::new(load(&config), env(), Frecency::new(), None, NOW)
+}
+
+fn opened_url(effects: &[Effect]) -> Option<String> {
+    effects.iter().find_map(|effect| match effect {
+        Effect::RunAction(ActionRun {
+            kind: ActionRunKind::Builtin { name, with },
+            ..
+        }) if name == "open" => with.clone(),
+        _ => None,
+    })
+}
+
+#[test]
+fn quicklink_keyword_search() {
+    let mut session = with_quicklinks();
+    session.set_query("npm react dom", NOW);
+    let view = session.view(NOW);
+    assert_eq!(view.sections[0].label, "Quick links");
+    assert_eq!(view.selected, Some(0));
+    let row = &view.sections[0].rows[0];
+    assert_eq!(row.title, "Search npm for “react dom”");
+    assert_eq!(
+        row.subtitle.as_deref(),
+        Some("https://www.npmjs.com/search?q=react%20dom")
+    );
+    assert_eq!(view.primary.as_deref(), Some("Search"));
+    let effects = session.enter(NOW);
+    assert_eq!(
+        opened_url(&effects).as_deref(),
+        Some("https://www.npmjs.com/search?q=react%20dom")
+    );
+    assert!(effects.contains(&Effect::SaveFrecency));
+    assert!(
+        session
+            .frecency()
+            .value(ROOT_NAMESPACE, "quicklink:npm", NOW)
+            > 0.0
+    );
+}
+
+#[test]
+fn quicklink_without_term_waits() {
+    let mut session = with_quicklinks();
+    session.set_query("npm ", NOW);
+    assert_eq!(session.view(NOW).sections[0].rows[0].title, "Search npm…");
+    assert_eq!(session.enter(NOW), []);
+}
+
+#[test]
+fn finding_a_quicklink_fills_its_keyword() {
+    let mut session = with_quicklinks();
+    session.set_query("np", NOW);
+    let view = session.view(NOW);
+    let section = view
+        .sections
+        .iter()
+        .find(|section| section.label == "Quick links")
+        .expect("quick links section");
+    assert_eq!(section.rows[0].title, "npm");
+    let index = view
+        .sections
+        .iter()
+        .take_while(|s| s.label != "Quick links")
+        .map(|s| s.rows.len())
+        .sum::<usize>();
+    session.select(index);
+    assert_eq!(session.enter(NOW), []);
+    assert_eq!(session.view(NOW).query, "npm ");
+
+    // A bookmark opens at once.
+    session.set_query("hacker", NOW);
+    let effects = session.enter(NOW);
+    assert_eq!(
+        opened_url(&effects).as_deref(),
+        Some("https://news.ycombinator.com")
+    );
+}
+
+#[test]
+fn quicklink_hotkey_types_the_keyword() {
+    let mut session = with_quicklinks();
+    session.open_command("repos", "", NOW);
+    session.start_quicklink("npm", NOW);
+    let view = session.view(NOW);
+    assert_eq!(view.query, "npm ");
+    assert_eq!(view.crumbs, session_root_crumbs());
+}
+
+fn session_root_crumbs() -> Vec<String> {
+    session().view(NOW).crumbs
+}
