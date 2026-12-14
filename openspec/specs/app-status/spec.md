@@ -8,7 +8,7 @@ Defines what the running Valet app reports about itself (version, permissions, l
 
 ### Requirement: Status file
 
-While running, the app SHALL write `status.json` in the data directory with its version, app path, process id, whether it has Accessibility permission, whether it is registered to launch at login, and the time written, at start and at least every 5 seconds. A status written more than 10 seconds ago SHALL be treated as the app not running.
+While running, the app SHALL write `status.json` in the data directory with its version, app path, config directory, process id, whether it has Accessibility permission, whether it is registered to launch at login, and the time written, at start and at least every 5 seconds. A status written more than 10 seconds ago SHALL be treated as the app not running.
 
 #### Scenario: Fresh status
 

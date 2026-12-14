@@ -26,7 +26,7 @@ Defines how Valet is packaged and shipped on macOS: the `Valet.app` bundle with 
 
 ### Requirement: Homebrew cask
 
-The cask SHALL install `Valet.app`, link `valet` onto `PATH`, require macOS 13 or later, quit the app and remove its login item on uninstall, and list the config, data and cache directories for `zap`.
+The cask SHALL install `Valet.app`, link `valet` onto `PATH`, require macOS 13 or later, quit the app on uninstall (its login item goes with the app), and list the config, data and cache directories for `zap`.
 
 #### Scenario: Rendered cask
 

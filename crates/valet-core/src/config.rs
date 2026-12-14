@@ -87,6 +87,20 @@ pub fn config_dir() -> Option<PathBuf> {
     from_env("XDG_CONFIG_HOME", config_dir_from)
 }
 
+/// Where the running app may have written its status: the data directory
+/// and, when `XDG_DATA_HOME` moves it, the default `~/.local/share/valet`.
+#[must_use]
+pub fn status_dirs() -> Vec<PathBuf> {
+    let home = std::env::var_os("HOME");
+    let mut dirs: Vec<PathBuf> = data_dir().into_iter().collect();
+    if let Some(default) = data_dir_from(None, home.as_deref())
+        && !dirs.contains(&default)
+    {
+        dirs.push(default);
+    }
+    dirs
+}
+
 /// The data directory of the current process's environment.
 #[must_use]
 pub fn data_dir() -> Option<PathBuf> {

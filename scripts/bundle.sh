@@ -32,8 +32,11 @@ mkdir -p "${binaries}"
 echo "==> valet CLI"
 if [[ "${universal}" == true ]]; then
   target="universal-apple-darwin"
+  # tauri-build looks for each architecture's binary while compiling the
+  # app per architecture, and the bundler for the universal one.
   for arch in aarch64-apple-darwin x86_64-apple-darwin; do
     cargo build --release --locked -p valet-cli --target "${arch}"
+    cp "target/${arch}/release/valet" "${binaries}/valet-${arch}"
   done
   lipo -create -output "${binaries}/valet-${target}" \
     target/aarch64-apple-darwin/release/valet \
@@ -46,7 +49,10 @@ fi
 
 echo "==> Valet.app (${target})"
 export APPLE_SIGNING_IDENTITY="${APPLE_SIGNING_IDENTITY:--}"
-(cd crates/valet-app && cargo-tauri build --ci --bundles "${bundles}" --target "${target}")
+# The CLI is added only here (tauri.bundle.json): tauri-build requires
+# external binaries to exist, which would break plain `cargo build`.
+(cd crates/valet-app && cargo-tauri build --ci --config tauri.bundle.json \
+  --bundles "${bundles}" --target "${target}")
 
 out="target/${target}/release/bundle"
 app="${out}/macos/Valet.app"

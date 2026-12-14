@@ -41,10 +41,8 @@ pub fn run(dir: &Path, as_json: bool) -> bool {
         .collect();
     let ok = problems.is_empty() && missing.is_empty();
     // The app's own report; it does not affect `ok` (macos-distribution).
-    let app = config::data_dir()
-        .as_deref()
-        .and_then(status::read)
-        .filter(|status| status.is_fresh(unix_now()));
+    let app =
+        status::read_latest(&config::status_dirs()).filter(|status| status.is_fresh(unix_now()));
 
     if as_json {
         let out = json!({
@@ -78,7 +76,7 @@ pub fn run(dir: &Path, as_json: bool) -> bool {
     for entry in &resolved.path {
         println!("  {}  ({})", entry.dir, origin_name(entry.origin));
     }
-    print_app(app.as_ref());
+    print_app(app.as_ref(), dir);
     match &loaded {
         Ok(config) => println!("config: {}", summary(dir, config)),
         Err(problems) => {
@@ -111,12 +109,13 @@ fn app_json(app: Option<&AppStatus>) -> serde_json::Value {
                 "app_path": app.app_path,
                 "accessibility": app.accessibility,
                 "launch_at_login": app.launch_at_login,
+                "config_dir": app.config_dir,
             })
         },
     )
 }
 
-fn print_app(app: Option<&AppStatus>) {
+fn print_app(app: Option<&AppStatus>, config_dir: &Path) {
     let Some(app) = app else {
         println!("app: not running (run `valet setup`)");
         return;
@@ -131,6 +130,15 @@ fn print_app(app: Option<&AppStatus>) {
     match app.launch_at_login {
         Some(value) => println!("  launch at login: {}", on(value)),
         None => println!("  launch at login: n/a outside Valet.app"),
+    }
+    if let Some(app_config) = &app.config_dir
+        && !crate::setup::same_dir(app_config, config_dir)
+    {
+        println!(
+            "  config: {} (this command uses {}; see `valet setup`)",
+            app_config.display(),
+            config_dir.display()
+        );
     }
 }
 

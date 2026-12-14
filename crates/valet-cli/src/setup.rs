@@ -26,7 +26,8 @@ struct Setup {
     /// Prompts can be answered.
     terminal: bool,
     config_dir: PathBuf,
-    data_dir: Option<PathBuf>,
+    /// Where the app may have written its status.
+    status_dirs: Vec<PathBuf>,
 }
 
 /// Runs setup; returns whether every checked step passed.
@@ -37,7 +38,7 @@ pub fn run(config_dir: &Path, yes: bool) -> bool {
         yes,
         terminal,
         config_dir: config_dir.to_path_buf(),
-        data_dir: config::data_dir(),
+        status_dirs: config::status_dirs(),
     };
     setup.run()
 }
@@ -81,6 +82,21 @@ impl Setup {
         ok &= running.is_some();
 
         ok &= self.config_step();
+        if let Some(app_config) = running
+            .as_ref()
+            .and_then(|status| status.config_dir.as_ref())
+            && !same_dir(app_config, &self.config_dir)
+        {
+            ok = false;
+            fail(
+                &format!("Valet reads its config from {}", app_config.display()),
+                &[
+                    &format!("but this command uses {}.", self.config_dir.display()),
+                    "Valet started from Finder or at login does not see your shell's XDG_CONFIG_HOME;",
+                    "use the default ~/.config/valet, or pass --config to match.",
+                ],
+            );
+        }
         let config = config::load(&self.config_dir).ok();
 
         ok &= self.accessibility_step(&mut running);
@@ -223,11 +239,7 @@ impl Setup {
             .ok()
             .and_then(|exe| exe.canonicalize().ok())
             .and_then(|exe| status::app_bundle(&exe));
-        let reported = self
-            .data_dir
-            .as_deref()
-            .and_then(status::read)
-            .and_then(|status| status.app_path);
+        let reported = status::read_latest(&self.status_dirs).and_then(|status| status.app_path);
         let home =
             std::env::var_os("HOME").map(|home| Path::new(&home).join("Applications/Valet.app"));
         [
@@ -243,7 +255,7 @@ impl Setup {
 
     /// The running app's status, if it is fresh.
     fn status(&self) -> Option<AppStatus> {
-        let status = status::read(self.data_dir.as_deref()?)?;
+        let status = status::read_latest(&self.status_dirs)?;
         status.is_fresh(unix_now()).then_some(status)
     }
 
@@ -290,6 +302,14 @@ impl Setup {
         let _ = io::stdout().flush();
         let mut line = String::new();
         let _ = io::stdin().lock().read_line(&mut line);
+    }
+}
+
+/// Whether two paths name the same directory.
+pub fn same_dir(a: &Path, b: &Path) -> bool {
+    match (a.canonicalize(), b.canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
     }
 }
 

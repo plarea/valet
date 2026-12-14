@@ -43,6 +43,7 @@ pub async fn publish(app: AppHandle) {
             version: env!("CARGO_PKG_VERSION").to_owned(),
             app_path: bundle.clone(),
             pid: std::process::id(),
+            config_dir: Some(app.state::<AppState>().paths.config.clone()),
             accessibility: valet_platform::accessibility::trusted(false),
             launch_at_login: bundle
                 .as_ref()

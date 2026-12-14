@@ -51,11 +51,11 @@ xcrun notarytool submit "${dmg}" \
   --key "${APPLE_API_KEY_PATH}" --key-id "${APPLE_API_KEY}" --issuer "${APPLE_API_ISSUER}" \
   --wait
 xcrun stapler staple "${dmg}"
+xcrun stapler validate "${dmg}"
 
 echo "==> Verifying"
 codesign --verify --deep --strict --verbose=2 "${app}"
 spctl --assess --type execute --verbose "${app}"
-spctl --assess --type open --context context:primary-signature --verbose "${dmg}"
 lipo -archs "${app}/Contents/MacOS/valet"
 
 echo "==> dist/"

@@ -40,7 +40,6 @@
     "shortDescription": "A launcher configured in plain text",
     "copyright": "MIT License",
     "icon": ["icons/icon.png"],
-    "externalBin": ["binaries/valet"],
     "macOS": {
       "minimumSystemVersion": "13.0",
       "hardenedRuntime": true,

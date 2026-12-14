@@ -59,6 +59,11 @@ If Valet is missing from a permission list, click **+** and choose
 (after reinstalling, for example), remove Valet from the list with **−** and
 add it again.
 
+If you set `XDG_CONFIG_HOME` or `XDG_DATA_HOME` in your shell, Valet started
+from Finder or at login does not see them and uses `~/.config/valet` and
+`~/.local/share/valet`; `valet setup` warns when Valet and the `valet`
+command read different config folders.
+
 ## Update
 
 ```sh

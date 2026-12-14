@@ -26,6 +26,9 @@ pub struct AppStatus {
     pub app_path: Option<PathBuf>,
     /// The app's process id.
     pub pid: u32,
+    /// The config directory the app reads.
+    #[serde(default)]
+    pub config_dir: Option<PathBuf>,
     /// Whether the app may control the computer (paste).
     pub accessibility: bool,
     /// Whether the app is registered to start at login; `None` when it
@@ -75,6 +78,17 @@ pub fn write(data_dir: &Path, status: &AppStatus) -> io::Result<()> {
     fs::rename(&temporary, path(data_dir))
 }
 
+/// The most recently written status among `data_dirs`. An app started from
+/// Finder or at login does not see a shell's `XDG_DATA_HOME`, so the CLI
+/// looks in both its own data directory and the default one.
+#[must_use]
+pub fn read_latest(data_dirs: &[PathBuf]) -> Option<AppStatus> {
+    data_dirs
+        .iter()
+        .filter_map(|dir| read(dir))
+        .max_by_key(|status| status.updated_at)
+}
+
 /// Reads the status; `None` when there is none or it cannot be parsed.
 #[must_use]
 pub fn read(data_dir: &Path) -> Option<AppStatus> {
@@ -91,6 +105,7 @@ mod tests {
             version: "0.1.0".to_owned(),
             app_path: Some(PathBuf::from("/Applications/Valet.app")),
             pid: 42,
+            config_dir: None,
             accessibility: true,
             launch_at_login: Some(false),
             updated_at,
@@ -113,6 +128,21 @@ mod tests {
         );
         assert_eq!(app_bundle(Path::new("/opt/homebrew/bin/valet")), None);
         assert_eq!(app_bundle(Path::new("valet")), None);
+    }
+
+    #[test]
+    fn latest_of_several() {
+        let old = tempfile::TempDir::new().unwrap();
+        let new = tempfile::TempDir::new().unwrap();
+        write(old.path(), &status(100)).unwrap();
+        write(new.path(), &status(200)).unwrap();
+        let dirs = [
+            old.path().to_path_buf(),
+            new.path().to_path_buf(),
+            PathBuf::from("/nope"),
+        ];
+        assert_eq!(read_latest(&dirs).map(|s| s.updated_at), Some(200));
+        assert_eq!(read_latest(&[]), None);
     }
 
     #[test]

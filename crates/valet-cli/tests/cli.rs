@@ -485,11 +485,23 @@ fn valet_with_data(args: &[&str], data: &std::path::Path) -> Output {
     Command::new(env!("CARGO_BIN_EXE_valet"))
         .args(args)
         .env("XDG_DATA_HOME", data)
+        // The status is also looked for in ~/.local/share/valet; keep the
+        // real one out.
+        .env("HOME", data)
         .output()
         .unwrap()
 }
 
 fn write_status(data: &std::path::Path, app: &std::path::Path, updated_at: u64) {
+    write_status_with_config(data, app, updated_at, None);
+}
+
+fn write_status_with_config(
+    data: &std::path::Path,
+    app: &std::path::Path,
+    updated_at: u64,
+    config_dir: Option<&std::path::Path>,
+) {
     let dir = data.join("valet");
     fs::create_dir_all(&dir).unwrap();
     let status = serde_json::json!({
@@ -499,6 +511,7 @@ fn write_status(data: &std::path::Path, app: &std::path::Path, updated_at: u64) 
         "accessibility": true,
         "launch_at_login": true,
         "updated_at": updated_at,
+        "config_dir": config_dir,
     });
     fs::write(dir.join("status.json"), status.to_string()).unwrap();
 }
@@ -550,6 +563,41 @@ fn setup_all_good() {
     ] {
         assert!(text.contains(step), "missing {step:?} in\n{text}");
     }
+}
+
+#[test]
+fn setup_warns_when_the_app_reads_another_config() {
+    let dir = config(VALID);
+    let other = config(VALID);
+    let data = TempDir::new().unwrap();
+    let app = data.path().join("Valet.app");
+    fs::create_dir_all(&app).unwrap();
+    write_status_with_config(data.path(), &app, now(), Some(other.path()));
+    let path = dir.path().to_str().unwrap();
+    let output = valet_with_data(&["setup", "--config", path], data.path());
+    let text = stdout(&output);
+    assert_eq!(output.status.code(), Some(1), "{text}");
+    assert!(text.contains("✗ Valet reads its config from"), "{text}");
+}
+
+#[test]
+fn setup_finds_the_status_in_the_default_data_dir() {
+    // The app started from Finder writes to ~/.local/share/valet even when
+    // the shell sets XDG_DATA_HOME.
+    let dir = config(VALID);
+    let home = TempDir::new().unwrap();
+    let xdg = TempDir::new().unwrap();
+    let app = home.path().join("Valet.app");
+    fs::create_dir_all(&app).unwrap();
+    write_status(&home.path().join(".local/share"), &app, now());
+    let output = Command::new(env!("CARGO_BIN_EXE_valet"))
+        .args(["setup", "--config", dir.path().to_str().unwrap()])
+        .env("HOME", home.path())
+        .env("XDG_DATA_HOME", xdg.path())
+        .output()
+        .unwrap();
+    let text = stdout(&output);
+    assert!(text.contains("✓ Valet is running"), "{text}");
 }
 
 #[test]
