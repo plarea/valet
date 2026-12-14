@@ -2,5 +2,6 @@
 extend-exclude = ["target/", "Cargo.lock", "docs/decisions/adr-template.md"]
 
 [default]
-# docs/design.md deliberately shows a misspelled action name in an error-message example.
-extend-ignore-re = ['"brower\.open"']
+# Deliberate misspellings in error-message examples: an action name in
+# docs/design.md and an item field in the item-model spec, its tests and docs.
+extend-ignore-re = ['"brower\.open"', '`subtitel`', '"subtitel"']

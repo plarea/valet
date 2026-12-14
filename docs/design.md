@@ -358,8 +358,14 @@ crates/
   `validate`/`run`/`doctor` and does not need the app running.
 - **Async runtime:** source runs, cancellation and timeouts are handled in
   `valet-core` on an async runtime; the UI thread never blocks on a plugin.
-- **UI toolkit:** undecided; see [ADR-0008](decisions/0008-launcher-ui-toolkit.md).
-  It is decided by a prototype spike (§14, change 2).
+- **UI toolkit:** Tauri, hosted in `valet-app`; see
+  [ADR-0008](decisions/0008-launcher-ui-toolkit.md). The web UI only renders
+  launcher state and forwards input; matching, ranking and navigation live in
+  `valet-core`.
+- **Visual design:** the "Native — core flow" screens of the
+  [Valet launcher design canvas](https://claude.ai/code/artifact/01bae888-e8f8-4652-8a52-c62cb8c0f9d6) (root, typing, command results,
+  ⌘K actions, drill-down, refresh error; dark and light). The other directions
+  on that canvas (Terminal, Brass) are explorations, not targets.
 
 ---
 
@@ -568,9 +574,9 @@ The order is chosen to prove the riskiest parts (window UX, protocol) first.
 1. **`bootstrap-workspace`**: Cargo workspace skeleton, `rust-toolchain.toml`,
    `mise.toml`, `justfile`, lints, `cargo-deny`, `typos`, `taplo`, markdown
    lint, lefthook, CI. Done when `just check` passes on an empty workspace.
-2. **`spike-launcher-window`**: throwaway prototype of hotkey → floating panel
-   over a full-screen app → type → Esc returns focus, in each UI candidate.
-   Outcome: accept [ADR-0008](decisions/0008-launcher-ui-toolkit.md).
+2. ~~`spike-launcher-window`~~: not needed. Tauri was chosen directly
+   ([ADR-0008](decisions/0008-launcher-ui-toolkit.md)); the spike's window and
+   focus checks are acceptance criteria of `launcher-ui`.
 
 ### Milestone 1: core engine (headless)
 
@@ -586,8 +592,11 @@ The order is chosen to prove the riskiest parts (window UX, protocol) first.
 
 ### Milestone 2: the launcher (macOS)
 
-8. **`launcher-ui`**: panel, results list, action palette, modifiers,
-   drill-down, error display, hot reload.
+8. **`launcher-ui`**: the Tauri app implementing the
+   [design canvas](https://claude.ai/code/artifact/01bae888-e8f8-4652-8a52-c62cb8c0f9d6)'s Native core flow: panel, results list with
+   match highlighting, action palette, modifiers, drill-down breadcrumbs,
+   error banner with cached results, status bar, hot reload. Also adds the web
+   frontend's tooling to `just check` (ADR-0007).
 9. **`builtin-apps`**: installed apps source; open/focus/reveal/quit actions.
 10. **`builtin-clipboard`**: watcher daemon, SQLite history, set/paste/pin/delete,
     concealed-type filtering, Accessibility onboarding.
@@ -615,7 +624,7 @@ The order is chosen to prove the riskiest parts (window UX, protocol) first.
 
 | Question | Where it gets decided |
 | --- | --- |
-| Which UI toolkit? (Tauri, a native Rust GUI toolkit, or AppKit over `valet-core`) | `spike-launcher-window` → ADR-0008 |
+| Web frontend toolchain for the Tauri UI (plain TypeScript vs. a framework; package manager) | `launcher-ui` change |
 | Directive vocabulary and exact protocol error semantics | `plugin-protocol` change |
 | Should sources stream live updates while the panel is open (e.g. tabs changing)? | `plugin-protocol` change |
 | TypeScript vs. Lua for the optional SDK (or both) | Later ADR |
