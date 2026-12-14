@@ -20,6 +20,9 @@
 "aqua:crate-ci/committed" = "1.1.12"
 # Lints and formats the launcher frontend (ADR-0011).
 "aqua:biomejs/biome" = "2.6.11"
+# Tauri CLI: bundles, signs and notarizes Valet.app (ADR-0012). Matches the
+# `tauri` crate's version.
+"github:tauri-apps/tauri" = { version = "2.13.1", version_prefix = "tauri-cli-v", bin = "cargo-tauri" }
 # OpenSpec CLI (validates specs in `just check`). It is an npm package, so Node is
 # pinned here too; Node is used for nothing else.
 node = "24.24.0"

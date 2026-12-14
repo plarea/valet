@@ -55,6 +55,8 @@ pub struct Engine {
 pub struct AppState {
     /// Where Valet reads and writes.
     pub paths: Paths,
+    /// Whether this launch created the config directory.
+    pub first_launch: bool,
     engine: Mutex<Engine>,
     /// The base environment (login shell or process) before the config's `env`.
     base: Mutex<(Env, Origin)>,
@@ -69,9 +71,13 @@ impl AppState {
             cache: config::cache_dir(),
         };
         // First launch: write the starter config and AGENTS.md (agent-docs D4).
+        let mut first_launch = false;
         if !paths.config.exists() {
             match valet_core::init::init(&paths.config, false) {
-                Ok(_) => eprintln!("valet: created {}", paths.config.display()),
+                Ok(_) => {
+                    eprintln!("valet: created {}", paths.config.display());
+                    first_launch = true;
+                }
                 Err(err) => eprintln!("valet: cannot create {}: {err}", paths.config.display()),
             }
         }
@@ -89,6 +95,8 @@ impl AppState {
             Session::new(Arc::new(config), env, frecency, paths.plugins(), unix_now());
         if let Some(count) = problems {
             session.notify(NoticeKind::Error, problems_notice(count));
+        } else if first_launch {
+            session.notify(NoticeKind::Info, welcome_notice(&session.config().hotkey));
         }
         let (tx, rx) = mpsc::unbounded_channel();
         let driver = Driver::new(
@@ -99,6 +107,7 @@ impl AppState {
         tauri::async_runtime::spawn(pump(app.clone(), rx));
         Self {
             paths,
+            first_launch,
             engine: Mutex::new(Engine { session, driver }),
             base: Mutex::new(base),
         }
@@ -128,6 +137,14 @@ impl AppState {
         let effects = engine.session.start();
         engine.driver.execute(effects);
     }
+}
+
+/// Shown on first launch (macos-distribution, app-status).
+pub fn welcome_notice(hotkey: &valet_core::config::KeyChord) -> String {
+    format!(
+        "Welcome to Valet. Press {} to open it any time; run `valet setup` in a terminal to finish setting up.",
+        hotkey.symbols().concat()
+    )
 }
 
 /// `2 problems in the configuration; run valet validate`.

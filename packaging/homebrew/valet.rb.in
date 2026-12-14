@@ -1,0 +1,35 @@
+# Homebrew cask for Valet, rendered by scripts/release.sh into dist/valet.rb.
+# Commit the rendered file to plarea/homebrew-tap as Casks/valet.rb.
+cask "valet" do
+  version "@VERSION@"
+  sha256 "@SHA256@"
+
+  url "https://github.com/plarea/valet/releases/download/v#{version}/Valet_#{version}_universal.dmg"
+  name "Valet"
+  desc "Keyboard launcher configured in plain text"
+  homepage "https://github.com/plarea/valet"
+
+  livecheck do
+    url :url
+    strategy :github_latest
+  end
+
+  depends_on macos: ">= :ventura"
+
+  app "Valet.app"
+  binary "#{appdir}/Valet.app/Contents/MacOS/valet"
+
+  uninstall quit: "com.plarea.valet"
+
+  zap trash: [
+    "~/.cache/valet",
+    "~/.config/valet",
+    "~/.local/share/valet",
+    "~/Library/Caches/com.plarea.valet",
+    "~/Library/WebKit/com.plarea.valet",
+  ]
+
+  caveats <<~EOS
+    Run `valet setup` to grant Valet its permissions and check everything works.
+  EOS
+end

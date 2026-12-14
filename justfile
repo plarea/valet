@@ -19,6 +19,10 @@ default:
 setup:
     ./scripts/setup.sh
 
+# Build Valet.app with the CLI inside (`--universal`, `--dmg`; ADR-0012)
+bundle *args:
+    ./scripts/bundle.sh {{args}}
+
 # Apply every formatter (Rust, TOML, Markdown, shell, frontend)
 fmt:
     cargo fmt --all

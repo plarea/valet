@@ -4,8 +4,10 @@ use std::path::Path;
 
 use serde_json::json;
 use valet_core::config::{self, Config};
+use valet_core::engine::unix_now;
 use valet_core::environment::{self, Inputs, Origin};
 use valet_core::protocol::{Env, resolve_program};
+use valet_core::status::{self, AppStatus};
 
 use crate::plural;
 use crate::validate::{print_problems, summary};
@@ -38,6 +40,11 @@ pub fn run(dir: &Path, as_json: bool) -> bool {
         .filter(|(program, _)| resolve_program(program, &env).is_err())
         .collect();
     let ok = problems.is_empty() && missing.is_empty();
+    // The app's own report; it does not affect `ok` (macos-distribution).
+    let app = config::data_dir()
+        .as_deref()
+        .and_then(status::read)
+        .filter(|status| status.is_fresh(unix_now()));
 
     if as_json {
         let out = json!({
@@ -50,6 +57,7 @@ pub fn run(dir: &Path, as_json: bool) -> bool {
             },
             "path": resolved.path,
             "problems": problems,
+            "app": app_json(app.as_ref()),
             "missing": missing
                 .iter()
                 .map(|(program, used_by)| json!({"program": program, "used_by": used_by}))
@@ -70,6 +78,7 @@ pub fn run(dir: &Path, as_json: bool) -> bool {
     for entry in &resolved.path {
         println!("  {}  ({})", entry.dir, origin_name(entry.origin));
     }
+    print_app(app.as_ref());
     match &loaded {
         Ok(config) => println!("config: {}", summary(dir, config)),
         Err(problems) => {
@@ -90,6 +99,39 @@ pub fn run(dir: &Path, as_json: bool) -> bool {
         println!("{}", plural(count, "problem"));
     }
     ok
+}
+
+fn app_json(app: Option<&AppStatus>) -> serde_json::Value {
+    app.map_or_else(
+        || json!({"running": false}),
+        |app| {
+            json!({
+                "running": true,
+                "version": app.version,
+                "app_path": app.app_path,
+                "accessibility": app.accessibility,
+                "launch_at_login": app.launch_at_login,
+            })
+        },
+    )
+}
+
+fn print_app(app: Option<&AppStatus>) {
+    let Some(app) = app else {
+        println!("app: not running (run `valet setup`)");
+        return;
+    };
+    let on = |value: bool| if value { "on" } else { "off" };
+    let path = app.app_path.as_ref().map_or_else(
+        || "not a bundle".to_owned(),
+        |path| path.display().to_string(),
+    );
+    println!("app: {} running ({path})", app.version);
+    println!("  accessibility: {}", on(app.accessibility));
+    match app.launch_at_login {
+        Some(value) => println!("  launch at login: {}", on(value)),
+        None => println!("  launch at login: n/a outside Valet.app"),
+    }
 }
 
 fn origin_name(origin: Origin) -> &'static str {

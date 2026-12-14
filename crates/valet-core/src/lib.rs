@@ -34,5 +34,6 @@ pub mod mapping;
 pub mod matcher;
 pub mod protocol;
 pub mod ranking;
+pub mod status;
 mod suggest;
 pub mod template;

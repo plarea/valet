@@ -64,6 +64,7 @@ item = { id = "{{url}}", title = "#{{number}} {{title}}" }
 | `hotkey` | `"alt+space"` | Global key chord that opens the launcher |
 | `clipboard_history` | `500` | Most unpinned clipboard history entries kept; `0` turns recording off |
 | `apps_in_root` | `true` | Show installed apps (`builtin:apps`) under "Applications" when typing in root search |
+| `launch_at_login` | `true` | Start Valet.app when you log in (applied when the app starts or reloads the config) |
 
 ## `[env]`
 
@@ -168,10 +169,10 @@ Every built-in in the catalog is implemented on macOS.
 `builtin:paste` and `builtin:clipboard.paste` put the text on the clipboard,
 close the launcher and press ⌘V in the app you were using. That needs the
 Accessibility permission: the first time, macOS asks for it (System Settings →
-Privacy & Security → Accessibility); until then the text is on the
-clipboard and ⌘V by hand works. The entry is named after the program that
-started Valet: until Valet ships as an app bundle, that is the terminal you
-ran `cargo run` from. Paste works only in the launcher, not from `valet run`.
+Privacy & Security → Accessibility, listed as Valet; `valet setup` checks
+it); until then the text is on the clipboard and ⌘V by hand works. When
+Valet runs with `cargo run` instead of as Valet.app, macOS lists the
+terminal instead. Paste works only in the launcher, not from `valet run`.
 
 `valet list sources` and `valet list actions` describe each one.
 
@@ -207,8 +208,8 @@ source = "builtin:clipboard"
 by window: Brave by default, or the browser named by `args.browser` ("Google
 Chrome", "Arc", "Microsoft Edge"). A browser that is not running shows no tabs
 and is not launched. The first time, macOS asks whether Valet may control the
-browser (System Settings → Privacy & Security → Automation; the same naming
-caveat as for paste applies). Defaults: Switch
+browser (System Settings → Privacy & Security → Automation › Valet; see
+[installing](../install.md#permissions)). Defaults: Switch
 to tab (↵), Copy URL (⌘C) and Close tab (⌘W).
 
 ```toml

@@ -68,6 +68,7 @@ item = { id = "{{url}}", title = "#{{number}} {{title}}" }
 | `hotkey` | `"alt+space"` | Global key chord that opens the launcher |
 | `clipboard_history` | `500` | Most unpinned clipboard history entries kept; `0` turns recording off |
 | `apps_in_root` | `true` | Show installed apps (`builtin:apps`) under "Applications" when typing in root search |
+| `launch_at_login` | `true` | Start Valet.app when you log in (applied when the app starts or reloads the config) |
 
 ## `[env]`
 
@@ -172,10 +173,10 @@ Every built-in in the catalog is implemented on macOS.
 `builtin:paste` and `builtin:clipboard.paste` put the text on the clipboard,
 close the launcher and press ⌘V in the app you were using. That needs the
 Accessibility permission: the first time, macOS asks for it (System Settings →
-Privacy & Security → Accessibility); until then the text is on the
-clipboard and ⌘V by hand works. The entry is named after the program that
-started Valet: until Valet ships as an app bundle, that is the terminal you
-ran `cargo run` from. Paste works only in the launcher, not from `valet run`.
+Privacy & Security → Accessibility, listed as Valet; `valet setup` checks
+it); until then the text is on the clipboard and ⌘V by hand works. When
+Valet runs with `cargo run` instead of as Valet.app, macOS lists the
+terminal instead. Paste works only in the launcher, not from `valet run`.
 
 `valet list sources` and `valet list actions` describe each one.
 
@@ -211,8 +212,8 @@ source = "builtin:clipboard"
 by window: Brave by default, or the browser named by `args.browser` ("Google
 Chrome", "Arc", "Microsoft Edge"). A browser that is not running shows no tabs
 and is not launched. The first time, macOS asks whether Valet may control the
-browser (System Settings → Privacy & Security → Automation; the same naming
-caveat as for paste applies). Defaults: Switch
+browser (System Settings → Privacy & Security → Automation › Valet; see
+[installing](../install.md#permissions)). Defaults: Switch
 to tab (↵), Copy URL (⌘C) and Close tab (⌘W).
 
 ```toml
@@ -730,7 +731,8 @@ one JSON document for scripts and agents.
 | Command | Does |
 | --- | --- |
 | `valet validate [--json]` | Check the configuration; every problem with `file:line:column` and a hint. Exit 1 on problems. |
-| `valet doctor [--json]` | Show the plugin environment: login shell capture, `PATH` with where each entry came from, config problems, programs that can't be found. See [environment](environment.md). |
+| `valet setup [--yes]` | Check step by step that Valet.app is installed and running, the config exists, Accessibility is on and Valet starts at login; explain Automation and the hotkey. On a terminal it offers to fix each failing step (start Valet, create the config, open the System Settings page); `--yes` accepts every offer. Exits 1 while a step needs attention. See [installing](../install.md). |
+| `valet doctor [--json]` | Show the plugin environment: login shell capture, `PATH` with where each entry came from, config problems, programs that can't be found, and the running app's version and permissions (`app` in JSON; it does not affect the exit status). See [environment](environment.md). |
 | `valet run <command> [-q <query>] [--json]` | Run a command's source the way the launcher does (environment, cache, mapping, ranking) and print the results, best first. `--json` prints the launcher's view: rows with highlight positions, counts, state, actions. Exit 1 if the source fails. |
 | `valet run <command> --select <id> --action <key or name> [--dry-run]` | Run an action on one item. `--action` takes a key chord (`cmd+c`, `enter`) or an action name. `--dry-run` prints what would run (built-in and value, or argv, args and stdin) without running it. |
 | `valet list commands\|sources\|actions\|quicklinks [--json]` | List configured commands, built-in and configured sources, built-in and configured actions, and quicklinks. |
@@ -761,6 +763,146 @@ Built-ins work from the CLI as in the launcher (use `--dry-run` to see what
 an action would do): `valet run clipboard` lists the history the launcher
 recorded. Built-ins that are not implemented yet fail with "not available
 yet".
+
+# Installing Valet
+
+Valet runs on macOS 13 (Ventura) or later, on Apple silicon and Intel Macs.
+
+## Install
+
+With [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask plarea/tap/valet
+```
+
+This installs `Valet.app` in `/Applications` and the `valet` command.
+
+Without Homebrew, download `Valet_<version>_universal.dmg` from the
+[releases page](https://github.com/plarea/valet/releases), open it and drag
+Valet to Applications. To get the `valet` command, link it onto your `PATH`:
+
+```sh
+sudo ln -sf /Applications/Valet.app/Contents/MacOS/valet /usr/local/bin/valet
+```
+
+## Set up
+
+1. Open Valet from Applications. It has no Dock icon; the first time, it shows
+   the launcher with a welcome message and creates your config in
+   `~/.config/valet`.
+
+2. In a terminal, run:
+
+   ```sh
+   valet setup
+   ```
+
+   It checks each step below, says exactly what to do for any that are not
+   done, and offers to open the right System Settings page. Run it again
+   any time; `valet doctor` shows the same status.
+
+3. Press ⌥Space (Option-Space) to open Valet. Change the hotkey with
+   `[settings] hotkey` in `~/.config/valet/valet.toml`.
+
+## Permissions
+
+macOS asks for each permission the first time a feature needs it, and lists
+it under **Valet** in System Settings › Privacy & Security.
+
+| Permission | Needed for | How to grant |
+| --- | --- | --- |
+| Accessibility | Pasting clipboard entries and snippets into the app you were using | System Settings › Privacy & Security › Accessibility: turn on Valet (or `valet setup` opens it) |
+| Automation | Browser tab commands (listing, switching to and closing tabs) | Click OK when macOS asks the first time a tab command runs; change it later under Privacy & Security › Automation › Valet |
+| Login Items | Starting Valet when you log in | On by default (`[settings] launch_at_login`); macOS notes it under General › Login Items |
+
+Everything else (search, apps, clipboard history, quicklinks, your own
+commands) needs no permission. Without Accessibility, paste still puts the
+text on the clipboard, so ⌘V by hand works.
+
+If Valet is missing from a permission list, click **+** and choose
+`/Applications/Valet.app`. If a permission seems on but does not work
+(after reinstalling, for example), remove Valet from the list with **−** and
+add it again.
+
+## Update
+
+```sh
+brew upgrade --cask valet
+```
+
+Permissions carry over between versions. With the DMG, download the new one
+and replace the app.
+
+## Uninstall
+
+```sh
+brew uninstall --cask valet          # keeps your config and history
+brew uninstall --zap --cask valet    # also deletes them
+```
+
+Without Homebrew, quit Valet, delete `/Applications/Valet.app` and the
+`valet` link, and optionally `~/.config/valet` (config),
+`~/.local/share/valet` (clipboard history, frecency) and `~/.cache/valet`.
+Turn Valet off under General › Login Items and remove it from the
+Privacy & Security lists.
+
+## Build from source
+
+With the [development setup](../AGENTS.md#setup):
+
+```sh
+just bundle
+open target/aarch64-apple-darwin/release/bundle/macos/Valet.app
+```
+
+`just bundle` signs ad hoc, so macOS forgets granted permissions on every
+rebuild. To keep them, sign with your Apple Development certificate:
+`APPLE_SIGNING_IDENTITY="Apple Development: …" just bundle` (the name is in
+`security find-identity -v -p codesigning`).
+
+## Releasing
+
+For maintainers. Releases are universal, signed with a Developer ID and
+notarized, so Gatekeeper opens them without warnings ([ADR-0012](decisions/0012-macos-packaging-and-distribution.md)).
+
+One-time setup:
+
+1. **Developer ID certificate.** In Xcode › Settings › Accounts, select the
+   team, click Manage Certificates, then **+ › Developer ID Application**
+   (or create it at developer.apple.com › Certificates). Its name, shown by
+   `security find-identity -v -p codesigning`, is the signing identity:
+   `Developer ID Application: <name> (<team id>)`.
+
+2. **Notarization key.** In App Store Connect › Users and Access ›
+   Integrations › App Store Connect API, create a key with Developer access.
+   Note the issuer id and key id and download `AuthKey_<key id>.p8` (only
+   possible once).
+
+3. **Homebrew tap.** Create the public repository `plarea/homebrew-tap`.
+
+4. **CI secrets** (repository settings › Secrets and variables › Actions):
+
+   | Secret | Value |
+   | --- | --- |
+   | `APPLE_CERTIFICATE` | The Developer ID certificate exported from Keychain Access as `.p12`, base64: `base64 -i cert.p12 \| pbcopy` |
+   | `APPLE_CERTIFICATE_PASSWORD` | The `.p12` export password |
+   | `APPLE_SIGNING_IDENTITY` | `Developer ID Application: <name> (<team id>)` |
+   | `APPLE_API_ISSUER` | The API key's issuer id |
+   | `APPLE_API_KEY` | The API key id |
+   | `APPLE_API_KEY_P8` | The contents of `AuthKey_<key id>.p8` |
+
+Each release:
+
+1. Set `version` in the root `Cargo.toml`, commit, then tag and push:
+   `git tag v0.1.0 && git push origin v0.1.0`.
+2. The Release workflow runs `scripts/release.sh` and drafts a GitHub release
+   with the DMG and `valet.rb`. Check it and publish it.
+3. Commit `valet.rb` to `plarea/homebrew-tap` as `Casks/valet.rb`.
+
+To release from your Mac instead, export `APPLE_SIGNING_IDENTITY`,
+`APPLE_API_ISSUER`, `APPLE_API_KEY` and `APPLE_API_KEY_PATH` and run
+`scripts/release.sh`; it writes `dist/`.
 
 # Launcher
 

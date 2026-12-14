@@ -8,7 +8,8 @@ one JSON document for scripts and agents.
 | Command | Does |
 | --- | --- |
 | `valet validate [--json]` | Check the configuration; every problem with `file:line:column` and a hint. Exit 1 on problems. |
-| `valet doctor [--json]` | Show the plugin environment: login shell capture, `PATH` with where each entry came from, config problems, programs that can't be found. See [environment](environment.md). |
+| `valet setup [--yes]` | Check step by step that Valet.app is installed and running, the config exists, Accessibility is on and Valet starts at login; explain Automation and the hotkey. On a terminal it offers to fix each failing step (start Valet, create the config, open the System Settings page); `--yes` accepts every offer. Exits 1 while a step needs attention. See [installing](../install.md). |
+| `valet doctor [--json]` | Show the plugin environment: login shell capture, `PATH` with where each entry came from, config problems, programs that can't be found, and the running app's version and permissions (`app` in JSON; it does not affect the exit status). See [environment](environment.md). |
 | `valet run <command> [-q <query>] [--json]` | Run a command's source the way the launcher does (environment, cache, mapping, ranking) and print the results, best first. `--json` prints the launcher's view: rows with highlight positions, counts, state, actions. Exit 1 if the source fails. |
 | `valet run <command> --select <id> --action <key or name> [--dry-run]` | Run an action on one item. `--action` takes a key chord (`cmd+c`, `enter`) or an action name. `--dry-run` prints what would run (built-in and value, or argv, args and stdin) without running it. |
 | `valet list commands\|sources\|actions\|quicklinks [--json]` | List configured commands, built-in and configured sources, built-in and configured actions, and quicklinks. |

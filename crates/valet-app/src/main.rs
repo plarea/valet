@@ -7,6 +7,8 @@ mod engine;
 mod hotkeys;
 mod input;
 mod panel;
+#[cfg(target_os = "macos")]
+mod status;
 mod watch;
 
 use tauri::{Manager, RunEvent, WindowEvent};
@@ -34,14 +36,20 @@ fn main() {
                 });
             }
             hotkeys::register(&handle);
-            // Development aid: show the panel at startup to check the frontend.
-            if cfg!(debug_assertions) && std::env::var_os("VALET_SHOW_ON_START").is_some() {
+            // Show the welcome notice on first launch. Development aid: show the
+            // panel at startup to check the frontend.
+            let first_launch = app.state::<engine::AppState>().first_launch;
+            if first_launch
+                || (cfg!(debug_assertions) && std::env::var_os("VALET_SHOW_ON_START").is_some())
+            {
                 panel::show(&handle);
             }
             tauri::async_runtime::spawn(engine::start_session(handle.clone()));
             tauri::async_runtime::spawn(engine::load_environment(handle.clone()));
             #[cfg(target_os = "macos")]
             tauri::async_runtime::spawn(clipboard::watch(handle.clone()));
+            #[cfg(target_os = "macos")]
+            tauri::async_runtime::spawn(status::publish(handle.clone()));
             tauri::async_runtime::spawn(watch::watch(handle));
             Ok(())
         })

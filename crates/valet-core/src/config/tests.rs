@@ -640,3 +640,10 @@ url = "https://example.com/{{title}}"
         "quicklink url may only use {{query}}, not {{title}}"
     );
 }
+
+#[test]
+fn launch_at_login_setting() {
+    assert!(load_ok(&[("valet.toml", "")]).launch_at_login);
+    let config = load_ok(&[("valet.toml", "[settings]\nlaunch_at_login = false\n")]);
+    assert!(!config.launch_at_login);
+}

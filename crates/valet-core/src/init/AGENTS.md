@@ -24,6 +24,7 @@ valet run <command> --json         # what the launcher would show, ranked
 valet run <command> -q "text"      # filtered by a query
 valet run <command> --select <id> --action <key> --dry-run   # what an action would run
 valet doctor                       # PATH and missing programs, if a command fails
+valet setup                        # Valet.app running, permissions, launch at login
 ```
 
 Edit, then `valet validate`, then `valet run`. The launcher reloads the

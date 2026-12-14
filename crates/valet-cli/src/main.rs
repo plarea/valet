@@ -8,6 +8,7 @@ mod docs;
 mod doctor;
 mod list;
 mod run;
+mod setup;
 mod validate;
 
 use std::path::PathBuf;
@@ -99,6 +100,15 @@ enum Command {
         #[arg(long, value_name = "DIR")]
         config: Option<PathBuf>,
     },
+    /// Check that Valet is installed, running and has its permissions, step by step.
+    Setup {
+        /// Accept every offer (start Valet, create the config, open System Settings).
+        #[arg(long)]
+        yes: bool,
+        /// Config directory (default: `$XDG_CONFIG_HOME/valet` or `~/.config/valet`).
+        #[arg(long, value_name = "DIR")]
+        config: Option<PathBuf>,
+    },
     /// Manage clipboard history.
     Clipboard {
         #[command(subcommand)]
@@ -118,6 +128,7 @@ fn main() -> ExitCode {
             config_dir(config).map(|dir| validate::run(&dir, json))
         }
         Command::Doctor { json, config } => config_dir(config).map(|dir| doctor::run(&dir, json)),
+        Command::Setup { yes, config } => config_dir(config).map(|dir| setup::run(&dir, yes)),
         Command::Run {
             command,
             query,

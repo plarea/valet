@@ -480,3 +480,90 @@ fn list_quicklinks() {
         "npm <term>  npm  — https://www.npmjs.com/search?q={{query}}  hotkey: ctrl+alt+n\n"
     );
 }
+
+fn valet_with_data(args: &[&str], data: &std::path::Path) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_valet"))
+        .args(args)
+        .env("XDG_DATA_HOME", data)
+        .output()
+        .unwrap()
+}
+
+fn write_status(data: &std::path::Path, app: &std::path::Path, updated_at: u64) {
+    let dir = data.join("valet");
+    fs::create_dir_all(&dir).unwrap();
+    let status = serde_json::json!({
+        "version": "0.1.0",
+        "app_path": app,
+        "pid": 1,
+        "accessibility": true,
+        "launch_at_login": true,
+        "updated_at": updated_at,
+    });
+    fs::write(dir.join("status.json"), status.to_string()).unwrap();
+}
+
+fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+}
+
+#[test]
+fn setup_reports_app_not_running() {
+    let dir = config(VALID);
+    let data = TempDir::new().unwrap();
+    // A stale status: the app stopped a minute ago.
+    write_status(data.path(), data.path(), now() - 60);
+    let path = dir.path().to_str().unwrap();
+    let output = valet_with_data(&["setup", "--config", path], data.path());
+    assert_eq!(output.status.code(), Some(1));
+    let text = stdout(&output);
+    assert!(text.contains("✗ Valet is not running"), "{text}");
+    assert!(text.contains("open -b com.plarea.valet"), "{text}");
+    assert!(
+        text.contains("? Accessibility: unknown until Valet is running"),
+        "{text}"
+    );
+}
+
+#[test]
+fn setup_all_good() {
+    let dir = config(VALID);
+    let data = TempDir::new().unwrap();
+    let app = data.path().join("Valet.app");
+    fs::create_dir_all(&app).unwrap();
+    write_status(data.path(), &app, now());
+    let path = dir.path().to_str().unwrap();
+    let output = valet_with_data(&["setup", "--config", path], data.path());
+    let text = stdout(&output);
+    assert!(output.status.success(), "{text}");
+    for step in [
+        "✓ Valet.app is installed at",
+        "✓ Valet is running",
+        "✓ Config at",
+        "✓ Accessibility is on",
+        "✓ Valet starts when you log in",
+        "Press ⌥Space",
+        "Valet is ready.",
+    ] {
+        assert!(text.contains(step), "missing {step:?} in\n{text}");
+    }
+}
+
+#[test]
+fn doctor_reports_app_status() {
+    let dir = config(VALID);
+    let data = TempDir::new().unwrap();
+    let path = dir.path().to_str().unwrap();
+    let output = valet_with_data(&["doctor", "--json", "--config", path], data.path());
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["app"]["running"], false);
+
+    write_status(data.path(), data.path(), now());
+    let output = valet_with_data(&["doctor", "--json", "--config", path], data.path());
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["app"]["running"], true);
+    assert_eq!(report["app"]["accessibility"], true);
+}

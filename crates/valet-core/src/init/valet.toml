@@ -3,7 +3,8 @@
 # `valet docs configuration`. Changes are picked up while the launcher runs.
 
 [settings]
-hotkey = "alt+space" # opens the launcher
+hotkey = "alt+space"   # opens the launcher
+launch_at_login = true # start Valet when you log in
 
 # [env]                  # applied over your login shell environment
 # PATH = ["~/.local/share/mise/shims", "$PATH"]

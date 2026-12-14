@@ -75,6 +75,8 @@ pub struct Settings {
     /// The most unpinned clipboard history entries kept; `0` turns recording
     /// off. Default: 500.
     pub clipboard_history: Option<u32>,
+    /// Whether Valet.app starts when you log in. Default: `true`.
+    pub launch_at_login: Option<bool>,
 }
 
 /// An environment variable value.

@@ -141,6 +141,8 @@ pub struct Config {
     pub apps_in_root: bool,
     /// The most unpinned clipboard entries kept (`[settings] clipboard_history`).
     pub clipboard_history: u32,
+    /// Whether Valet.app starts at login (`[settings] launch_at_login`).
+    pub launch_at_login: bool,
     /// `[env]`, values unexpanded, arrays joined with `:`.
     pub env: BTreeMap<String, String>,
     /// Commands, in file order.
@@ -219,6 +221,7 @@ impl Config {
             files: Vec::new(),
             hotkey: DEFAULT_HOTKEY.parse().expect("the default hotkey is valid"),
             apps_in_root: true,
+            launch_at_login: true,
             clipboard_history: DEFAULT_CLIPBOARD_HISTORY,
             env: BTreeMap::new(),
             commands: Vec::new(),

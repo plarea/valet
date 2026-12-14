@@ -46,6 +46,11 @@ const TOPICS: &[Topic] = &[
         text: Some(include_str!("../../../docs/reference/cli.md")),
     },
     Topic {
+        name: "install",
+        about: "Installing, permissions (valet setup), updating, uninstalling",
+        text: Some(include_str!("../../../docs/install.md")),
+    },
+    Topic {
         name: "launcher",
         about: "Using the launcher: keys, palette, drill-down",
         text: Some(include_str!("../../../docs/reference/launcher.md")),

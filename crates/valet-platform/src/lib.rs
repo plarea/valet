@@ -17,3 +17,6 @@ pub mod accessibility;
 
 #[cfg(target_os = "macos")]
 pub mod keyboard;
+
+#[cfg(target_os = "macos")]
+pub mod login_item;

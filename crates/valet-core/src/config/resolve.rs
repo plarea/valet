@@ -83,6 +83,9 @@ fn resolve_main_tables(check: &mut Checker<'_>, config: &mut Config) {
                 if let Some(limit) = settings.get_ref().clipboard_history {
                     config.clipboard_history = limit;
                 }
+                if let Some(launch) = settings.get_ref().launch_at_login {
+                    config.launch_at_login = launch;
+                }
             } else {
                 check.report(
                     index,

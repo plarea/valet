@@ -32,3 +32,4 @@ specified in [`/openspec/specs`](../../openspec/specs/)
 | [0009](0009-tokio-async-runtime.md) | Use Tokio as the async runtime | accepted |
 | [0010](0010-fuzzy-matching.md) | Implement fuzzy matching in valet-core | accepted |
 | [0011](0011-launcher-frontend-toolchain.md) | Plain HTML, CSS and JavaScript for the launcher frontend | accepted |
+| [0012](0012-macos-packaging-and-distribution.md) | Package Valet with the Tauri bundler and distribute it through a Homebrew cask | accepted |
