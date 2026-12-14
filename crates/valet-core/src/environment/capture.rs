@@ -73,8 +73,23 @@ impl std::error::Error for CaptureError {
     }
 }
 
+/// The login-shell arguments for `script`.
+///
+/// Only zsh gets `+m`: fish does not support it, and bash does not stop a
+/// background process group when stdin is not a terminal.
+pub(super) fn shell_args<'a>(shell: &Path, script: &'a str) -> Vec<&'a str> {
+    let mut args = vec!["-l", "-i"];
+    if shell.file_name().is_some_and(|name| name == "zsh") {
+        args.push("+m");
+    }
+    args.extend(["-c", script]);
+    args
+}
+
 /// Runs `shell -l -i -c '<print marker>; exec /usr/bin/env -0'` and returns
-/// the environment it printed.
+/// the environment it printed. zsh gets `+m` after `-i`: when Valet itself is
+/// running on a terminal, the capture shell is a background process group,
+/// and zsh's job control would otherwise stop it with SIGTTIN/SIGTTOU.
 ///
 /// # Errors
 ///
@@ -90,7 +105,7 @@ pub async fn capture_login_shell(shell: &Path, timeout: Duration) -> Result<Env,
     let script = format!("printf '%s' {marker}; exec /usr/bin/env -0");
     let mut command = Command::new(shell);
     command
-        .args(["-l", "-i", "-c", &script])
+        .args(shell_args(shell, &script))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

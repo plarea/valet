@@ -11,7 +11,8 @@ the reasoning in
 Later layers win:
 
 1. **Your login shell.** Valet runs `$SHELL -l -i -c '…'` (default
-   `/bin/zsh`) and reads the environment it prints after a unique marker, so
+   `/bin/zsh`; zsh gets `+m` so terminal job control cannot suspend the
+   capture) and reads the environment it prints after a unique marker, so
    banners from `.zshrc` don't matter. If the shell fails, prints nothing or
    takes more than 3 seconds, Valet uses its own process environment instead
    and `valet doctor` says why. `PWD`, `OLDPWD`, `SHLVL` and `_` are dropped.

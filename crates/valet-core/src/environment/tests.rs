@@ -148,6 +148,22 @@ fn no_home_skips_tilde_defaults() {
 }
 
 #[test]
+fn zsh_capture_disables_terminal_job_control() {
+    assert_eq!(
+        capture::shell_args(Path::new("/bin/zsh"), "env"),
+        ["-l", "-i", "+m", "-c", "env"]
+    );
+}
+
+#[test]
+fn other_shells_keep_portable_capture_flags() {
+    assert_eq!(
+        capture::shell_args(Path::new("/usr/local/bin/fish"), "env"),
+        ["-l", "-i", "-c", "env"]
+    );
+}
+
+#[test]
 fn banner_before_the_marker() {
     let out = b"Welcome!\nMARKA=1\0B=two\nlines\0junk\0=x\0";
     let env = parse_capture(out, "MARK").unwrap();
