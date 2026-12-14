@@ -3,3 +3,23 @@
 //!
 //! This crate must not depend on any platform crate; see
 //! `docs/decisions/0003-rust-with-platform-abstraction.md`.
+//!
+//! # Example
+//!
+//! Parsing source output, one outcome per line:
+//!
+//! ```
+//! use valet_core::jsonl::{JsonLines, Outcome};
+//!
+//! let output = "{\"id\": \"a\", \"title\": \"Alpha\"}\nnot json\n";
+//! for line in JsonLines::new(output.as_bytes()) {
+//!     match line.unwrap().outcome {
+//!         Outcome::Item { item, .. } => assert_eq!(item.title, "Alpha"),
+//!         Outcome::Invalid(err) => assert_eq!(err.line, 2),
+//!         other => unreachable!("{other:?}"),
+//!     }
+//! }
+//! ```
+
+pub mod item;
+pub mod jsonl;

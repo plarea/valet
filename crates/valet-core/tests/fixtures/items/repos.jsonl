@@ -1,0 +1,4 @@
+{"id":"https://github.com/plarea/valet","title":"valet","subtitle":"Keyboard launcher with plain-text config","keywords":["launcher","rust"],"icon":{"symbol":"folder"},"data":{"url":"https://github.com/plarea/valet","sshUrl":"git@github.com:plarea/valet.git"}}
+{"id":"https://github.com/plarea/valet-cookbook","title":"valet-cookbook","subtitle":null,"data":{"url":"https://github.com/plarea/valet-cookbook"}}
+{"id":"/Applications/Safari.app","title":"Safari","icon":{"app":"com.apple.Safari"}}
+{"id":"party","title":"Party","icon":{"emoji":"🎉"},"preview":{"markdown":"# Party"}}

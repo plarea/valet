@@ -1,0 +1,10 @@
+{"id":"a","title":"Alpha","subtitel":"typo"}
+{"id":"b","title":
+
+["not","an","object"]
+{"title":"no id"}
+{"id":"a","title":"Alpha again"}
+{"$valet":"notify","message":"Loaded"}
+{"$valet":""}
+{"id":"c","title":"Gamma","keywords":["x",1]}
+{"id":"d","title":"Delta"}

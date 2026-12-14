@@ -1,0 +1,11 @@
+1 item "a"
+1 warning UnknownField "subtitel"
+2 invalid InvalidJson
+3 blank
+4 invalid NotAnObject
+5 invalid InvalidField "id"
+6 skipped DuplicateId
+7 directive "notify"
+8 invalid InvalidDirective "$valet"
+9 invalid InvalidField "keywords[1]"
+10 item "d"

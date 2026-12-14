@@ -100,6 +100,8 @@ string, so that the selected item still carries its source-specific data
 }
 ```
 
+- The full format, including icons and error handling, is in
+  [`reference/items.md`](reference/items.md).
 - `id` is **required**. It keeps the selection stable while results stream in,
   and it is used for deduplication, caching, and frecency ranking.
 - Ranking and filtering wrap items; they never rewrite them.

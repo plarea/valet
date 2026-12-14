@@ -1,0 +1,86 @@
+# Items
+
+Everything Valet passes between a source, the launcher and an action is an
+**item**: a JSON object. A source prints one item per line (JSON Lines); an
+action receives the selected items as a JSON array on stdin. This page is the
+reference for that format. The exact rules are specified in
+[`openspec/specs/item-model`](../../openspec/specs/item-model/spec.md).
+
+## Fields
+
+| Field | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `id` | non-empty string | yes | Stable identifier within the source, e.g. a URL or path. Keeps the selection stable, deduplicates results, and keys frecency. |
+| `title` | non-empty string | yes | Shown and searched. |
+| `subtitle` | string | no | Shown next to the title and searched. |
+| `keywords` | array of strings | no | Searched but not shown. |
+| `icon` | object | no | See [Icons](#icons). |
+| `preview` | object | no | Reserved for the preview pane; carried but not used yet. |
+| `data` | any JSON | no | Passed to actions unchanged, e.g. `{"url": "…", "sshUrl": "…"}`. |
+
+A minimal item:
+
+```json
+{"id": "https://github.com/plarea/valet", "title": "valet"}
+```
+
+### `null` means absent
+
+An optional field set to `null` is treated as if it were missing. This keeps
+`jq` output valid when an input value is missing:
+
+```sh
+gh repo list plarea --json name,url,sshUrl,description \
+  | jq -c '.[] | {id: .url, title: .name, subtitle: .description, data: .}'
+```
+
+`id` and `title` cannot be `null`.
+
+## Icons
+
+An icon is an object with exactly one of these keys, whose value is a
+non-empty string:
+
+| Key | Example | Shows |
+| --- | --- | --- |
+| `path` | `{"path": "/path/to/icon.png"}` | An image file |
+| `app` | `{"app": "com.apple.Safari"}` | An app's icon, by bundle identifier or path |
+| `symbol` | `{"symbol": "doc.on.clipboard"}` | A system symbol (SF Symbols on macOS) |
+| `emoji` | `{"emoji": "🎉"}` | An emoji or short text |
+
+## Errors and warnings
+
+Valet never stops reading because of one bad line. Each line is handled on
+its own:
+
+| Line | Result |
+| --- | --- |
+| Empty or only whitespace | Ignored |
+| Valid item | Shown |
+| Item with an unknown field | Shown without that field; **warning** (with a suggestion for typos such as `subtitel`) |
+| Item whose `id` appeared earlier in the same run | Skipped; **warning** naming the first line |
+| Not UTF-8, not JSON, not an object, or longer than 1 MiB | Skipped; **error** |
+| Missing or empty `id`/`title`, or a field of the wrong type | Skipped; **error** naming the field, e.g. `` `keywords[1]` must be a string, not a number `` |
+
+Errors and warnings carry the line number. The launcher skips bad lines
+silently; `valet run` and `valet doctor` print them, so test sources there.
+
+## Directive lines
+
+A line whose object has a `"$valet"` key is a **directive** for Valet, not an
+item, e.g. `{"$valet": "notify", "message": "Copied"}`. The value of
+`"$valet"` must be a non-empty string. The available directives are defined
+by the plugin protocol.
+
+## Line format
+
+- UTF-8, one JSON object per line, lines ending in `\n` or `\r\n`.
+- Print compact JSON (`jq -c`); a pretty-printed object spans several lines
+  and is rejected.
+- Results appear as each line is printed, so print items as soon as they are
+  known.
+
+## Examples
+
+The parser's test fixtures are runnable examples:
+[`crates/valet-core/tests/fixtures/items/`](../../crates/valet-core/tests/fixtures/items/).
