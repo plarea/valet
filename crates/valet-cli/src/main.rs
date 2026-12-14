@@ -4,12 +4,14 @@
 //! launcher running, so people, scripts and agents can check and inspect a
 //! config.
 
+mod doctor;
+mod validate;
+
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use serde_json::json;
-use valet_core::config::{self, Config, Problem};
+use valet_core::config;
 
 #[derive(Debug, Parser)]
 #[command(
@@ -34,20 +36,37 @@ enum Command {
         #[arg(long, value_name = "DIR")]
         config: Option<PathBuf>,
     },
+    /// Show the environment plugins get, where it came from, and what is missing.
+    Doctor {
+        /// Print one JSON object instead of text.
+        #[arg(long)]
+        json: bool,
+        /// Config directory (default: `$XDG_CONFIG_HOME/valet` or `~/.config/valet`).
+        #[arg(long, value_name = "DIR")]
+        config: Option<PathBuf>,
+    },
     /// Print the JSON Schema of the configuration file.
     Schema,
 }
 
 fn main() -> ExitCode {
-    match Cli::parse().command {
-        Command::Validate { json, config } => validate(config, json),
+    let result = match Cli::parse().command {
+        Command::Validate { json, config } => {
+            config_dir(config).map(|dir| validate::run(&dir, json))
+        }
+        Command::Doctor { json, config } => config_dir(config).map(|dir| doctor::run(&dir, json)),
         Command::Schema => {
             println!(
                 "{}",
                 serde_json::to_string_pretty(&config::schema()).expect("schemas serialize")
             );
-            ExitCode::SUCCESS
+            Ok(true)
         }
+    };
+    match result {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::FAILURE,
+        Err(code) => code,
     }
 }
 
@@ -61,67 +80,11 @@ fn config_dir(flag: Option<PathBuf>) -> Result<PathBuf, ExitCode> {
     })
 }
 
-fn validate(flag: Option<PathBuf>, as_json: bool) -> ExitCode {
-    let dir = match config_dir(flag) {
-        Ok(dir) => dir,
-        Err(code) => return code,
-    };
-    let result = config::load(&dir);
-    if as_json {
-        let problems = result.as_ref().err().cloned().unwrap_or_default();
-        let out = json!({
-            "ok": result.is_ok(),
-            "config_dir": dir,
-            "problems": problems,
-        });
-        println!("{out}");
-    } else {
-        match &result {
-            Ok(config) => println!("{}", summary(&dir, config)),
-            Err(problems) => print_problems(problems),
-        }
-    }
-    if result.is_ok() {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::FAILURE
-    }
-}
-
-fn summary(dir: &std::path::Path, config: &Config) -> String {
-    let commands = plural(config.commands.len(), "command");
-    let sources = plural(config.sources.len(), "source");
-    match config.files.first() {
-        None => format!(
-            "no configuration in {}; using defaults ({commands})",
-            dir.display()
-        ),
-        Some(first) => {
-            let extra = config.files.len() - 1;
-            let files = if extra == 0 {
-                String::new()
-            } else {
-                format!(" (+{})", plural(extra, "command file"))
-            };
-            format!("{}{files}: ok, {commands}, {sources}", first.display())
-        }
-    }
-}
-
+/// `1 command`, `2 commands`.
 fn plural(count: usize, noun: &str) -> String {
     if count == 1 {
         format!("1 {noun}")
     } else {
         format!("{count} {noun}s")
     }
-}
-
-fn print_problems(problems: &[Problem]) {
-    for problem in problems {
-        println!("{problem}");
-        if let Some(hint) = &problem.hint {
-            println!("  hint: {hint}");
-        }
-    }
-    println!("{}", plural(problems.len(), "problem"));
 }

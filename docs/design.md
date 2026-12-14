@@ -298,7 +298,8 @@ Notes:
 
 ## 6. Environment and command resolution
 
-See [ADR-0006](decisions/0006-resolve-login-shell-environment.md).
+See [ADR-0006](decisions/0006-resolve-login-shell-environment.md); details
+are in [`reference/environment.md`](reference/environment.md).
 
 **Problem:** macOS GUI apps launched from Finder, the Dock or a login item do
 not load the user's shell config. Their `PATH` is just

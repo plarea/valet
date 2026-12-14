@@ -464,3 +464,27 @@ fn schema_covers_commands() {
     }
     assert_eq!(schema["title"], json!("Valet configuration"));
 }
+
+#[test]
+fn programs_lists_literal_programs() {
+    let config = load_ok(&[(
+        "valet.toml",
+        &format!(
+            "{REPO_PRS}\n{}",
+            command_with_actions(
+                r#"{ exec = ["share", "{{id}}"] },
+                    { exec = ["{{data.tool}}"] },
+                    { push = "repo-prs" },"#
+            )
+        ),
+    )]);
+    let programs = config.programs();
+    let programs: Vec<(&str, &str)> = programs
+        .iter()
+        .map(|(program, used_by)| (program.as_str(), used_by.as_str()))
+        .collect();
+    assert_eq!(
+        programs,
+        [("gh", "source repo-prs"), ("share", "command a")]
+    );
+}

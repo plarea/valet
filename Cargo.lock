@@ -531,6 +531,7 @@ dependencies = [
  "clap",
  "serde_json",
  "tempfile",
+ "tokio",
  "valet-core",
 ]
 

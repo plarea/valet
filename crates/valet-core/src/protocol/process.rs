@@ -163,10 +163,10 @@ fn exit(status: ExitStatus) -> Option<Exit> {
 
 /// Kills the plugin's process group when dropped, unless disarmed after the
 /// plugin exited normally.
-struct GroupGuard(Option<u32>);
+pub(crate) struct GroupGuard(pub(crate) Option<u32>);
 
 impl GroupGuard {
-    fn disarm(&mut self) {
+    pub(crate) fn disarm(&mut self) {
         self.0 = None;
     }
 }

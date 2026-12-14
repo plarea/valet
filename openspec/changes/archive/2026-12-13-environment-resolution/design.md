@@ -26,11 +26,12 @@ precedence, expansion and provenance without spawning shells.
 
 ### D2: `env -0` after a marker
 
-The command is `printf '%s' "$1"; exec /usr/bin/env -0` with the marker as
-`$1` (passed as an argument, not interpolated). NUL separation keeps
-multi-line values intact; the marker skips banners from `.zshrc`. `-i` makes
-shells read their interactive config, where most people set `PATH`. stdin is
-`/dev/null` so a prompt can't block.
+The command is `printf '%s' <marker>; exec /usr/bin/env -0`. The marker is
+alphanumeric, so it is interpolated into the script rather than passed as
+`$1`, which fish doesn't have. NUL separation keeps multi-line values intact;
+the marker skips banners from `.zshrc`. `-i` makes shells read their
+interactive config, where most people set `PATH`. stdin is `/dev/null` so a
+prompt can't block.
 
 Alternative considered: parsing `env` with newlines; breaks on multi-line
 values.

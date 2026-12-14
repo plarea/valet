@@ -123,6 +123,40 @@ impl Config {
         }
     }
 
+    /// Every literal program (first `exec` element without placeholders) the
+    /// configuration runs, with what uses it (`command <id>` or
+    /// `source <id>`), in config order without duplicates.
+    #[must_use]
+    pub fn programs(&self) -> Vec<(String, String)> {
+        let mut found: Vec<(String, String)> = Vec::new();
+        let mut add = |argv: &[Template], used_by: String| {
+            if let Some(program) = argv.first()
+                && program.paths().next().is_none()
+            {
+                let entry = (program.as_str().to_owned(), used_by);
+                if !found.contains(&entry) {
+                    found.push(entry);
+                }
+            }
+        };
+        for (id, source) in &self.sources {
+            add(&source.argv, format!("source {id}"));
+        }
+        for command in &self.commands {
+            if let Source::Exec(source) = &command.source
+                && source.id.is_none()
+            {
+                add(&source.argv, format!("command {}", command.id));
+            }
+            for action in &command.actions {
+                if let ActionKind::Exec { argv, .. } = &action.kind {
+                    add(argv, format!("command {}", command.id));
+                }
+            }
+        }
+        found
+    }
+
     /// The command with this id.
     #[must_use]
     pub fn command(&self, id: &str) -> Option<&Command> {

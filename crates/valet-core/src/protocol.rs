@@ -6,7 +6,7 @@
 //! process group.
 
 mod directive;
-mod process;
+pub(crate) mod process;
 mod resolve;
 
 use std::collections::BTreeMap;
