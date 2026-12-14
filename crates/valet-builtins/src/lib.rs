@@ -5,7 +5,7 @@ mod apps;
 pub mod clipboard;
 mod tabs;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use tokio::io::AsyncWriteExt;
@@ -237,6 +237,7 @@ impl Builtins for Provider {
                     }
                     return Ok(ActionOutcome::reload());
                 }
+                "clipboard.clear" => return clear_history(history.as_deref(), with.as_deref()),
                 "clipboard.set" => {
                     let programs = programs.ok_or_else(|| unsupported(&name))?;
                     let text = with
@@ -299,3 +300,19 @@ impl Builtins for Provider {
 
 #[cfg(test)]
 mod tests;
+
+/// `clipboard.clear`: deletes the history `with` names (`all`, `5m`, …).
+fn clear_history(history: Option<&Path>, with: Option<&str>) -> Result<ActionOutcome, Failure> {
+    let scope = clipboard::ClearScope::parse(
+        with.ok_or_else(|| Failure::new("clipboard.clear needs `with`: all, 5m, 15m, …"))?,
+    )?;
+    let history = open_history(history.map(Path::to_path_buf))?;
+    let count = history.clear_scope(scope, valet_core::engine::unix_now())?;
+    let mut outcome = ActionOutcome::reload();
+    outcome.notifications.push(format!(
+        "Cleared {} from {}",
+        clipboard::entries_text(count),
+        scope.describe()
+    ));
+    Ok(outcome)
+}

@@ -414,9 +414,27 @@ fn clipboard_history_and_clear() {
         stdout(&listed)
     );
 
+    // Copied at time 0, long ago: a recent clear keeps it.
+    let recent = run(&["clipboard", "clear", "--last", "5m"]);
+    assert!(recent.status.success());
+    assert!(
+        stdout(&recent).starts_with("Cleared 0 entries from the last 5 minutes"),
+        "{}",
+        stdout(&recent)
+    );
+    assert!(stdout(&run(&["run", "clip", "--config", dir])).starts_with("hello — "));
+    assert_eq!(
+        run(&["clipboard", "clear", "--last", "soon"]).status.code(),
+        Some(2)
+    );
+
     let cleared = run(&["clipboard", "clear"]);
     assert!(cleared.status.success());
-    assert!(stdout(&cleared).starts_with("Cleared clipboard history"));
+    assert!(
+        stdout(&cleared).starts_with("Cleared 1 entry from all clipboard history"),
+        "{}",
+        stdout(&cleared)
+    );
     assert_eq!(stdout(&run(&["run", "clip", "--config", dir])), "");
 }
 

@@ -96,6 +96,11 @@ pub const CATALOG: &[Builtin] = &[
         "Delete from history",
         "Remove an entry from clipboard history",
     ),
+    action(
+        "clipboard.clear",
+        "Clear history",
+        "Delete clipboard history: `with` is `all` (pinned entries too) or a duration such as `5m` (unpinned entries copied that recently)",
+    ),
     action("app.open", "Open", "Open or focus an application"),
     action(
         "app.reveal",
@@ -149,6 +154,21 @@ const CLIPBOARD_DEFAULTS: &[DefaultAction] = &[
     default("clipboard.paste", "cmd+enter"),
     default("clipboard.pin", "cmd+p"),
     default("clipboard.delete", "ctrl+backspace"),
+    DefaultAction {
+        name: "Clear last 5 minutes",
+        with: "5m",
+        ..default("clipboard.clear", "")
+    },
+    DefaultAction {
+        name: "Clear last 15 minutes",
+        with: "15m",
+        ..default("clipboard.clear", "")
+    },
+    DefaultAction {
+        name: "Clear all history",
+        with: "all",
+        ..default("clipboard.clear", "")
+    },
 ];
 
 const TAB_DEFAULTS: &[DefaultAction] = &[

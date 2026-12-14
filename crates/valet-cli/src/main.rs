@@ -118,8 +118,13 @@ enum Command {
 
 #[derive(Debug, Subcommand)]
 enum ClipboardCommand {
-    /// Delete every clipboard history entry, pinned ones included.
-    Clear,
+    /// Delete clipboard history: everything (pinned entries too), or with
+    /// `--last`, unpinned entries copied that recently.
+    Clear {
+        /// Only entries copied within this long, e.g. `5m`, `15m`, `1h`.
+        #[arg(long, value_name = "DURATION")]
+        last: Option<String>,
+    },
 }
 
 fn main() -> ExitCode {
@@ -156,8 +161,8 @@ fn main() -> ExitCode {
         Command::Docs { topic } => Ok(docs::run(topic.as_deref())),
         Command::Init { force, config } => config_dir(config).map(|dir| init(&dir, force)),
         Command::Clipboard {
-            action: ClipboardCommand::Clear,
-        } => clear_clipboard(),
+            action: ClipboardCommand::Clear { last },
+        } => clear_clipboard(last.as_deref()),
         Command::Schema => {
             println!(
                 "{}",
@@ -195,18 +200,32 @@ fn init(dir: &std::path::Path, force: bool) -> bool {
     }
 }
 
-/// `valet clipboard clear`.
-fn clear_clipboard() -> Result<bool, ExitCode> {
+/// `valet clipboard clear [--last <duration>]`.
+fn clear_clipboard(last: Option<&str>) -> Result<bool, ExitCode> {
+    use valet_builtins::clipboard::{self, ClearScope};
+
+    let scope = match last.map(ClearScope::parse).transpose() {
+        Ok(scope) => scope.unwrap_or(ClearScope::All),
+        Err(failure) => {
+            eprintln!("error: --last: {}", failure.summary);
+            return Err(ExitCode::from(2));
+        }
+    };
     let Some(path) = config::data_dir().map(|dir| dir.join(valet_builtins::clipboard::FILE_NAME))
     else {
         eprintln!("error: cannot find the data directory: set HOME or XDG_DATA_HOME");
         return Err(ExitCode::from(2));
     };
-    let cleared =
-        valet_builtins::clipboard::History::open(&path).and_then(|history| history.clear());
+    let cleared = clipboard::History::open(&path)
+        .and_then(|history| history.clear_scope(scope, valet_core::engine::unix_now()));
     match cleared {
-        Ok(()) => {
-            println!("Cleared clipboard history ({})", path.display());
+        Ok(count) => {
+            println!(
+                "Cleared {} from {} ({})",
+                clipboard::entries_text(count),
+                scope.describe(),
+                path.display()
+            );
             Ok(true)
         }
         Err(failure) => {

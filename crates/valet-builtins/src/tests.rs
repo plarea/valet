@@ -212,7 +212,7 @@ async fn app_actions() {
 
 mod clipboard {
     use super::{Builtins, Provider, TempDir, log, setup};
-    use crate::clipboard::{History, PRIVATE_TYPES, should_record};
+    use crate::clipboard::{ClearScope, History, PRIVATE_TYPES, should_record};
     use valet_core::engine::SourceRequest;
 
     fn request() -> SourceRequest {
@@ -261,8 +261,43 @@ mod clipboard {
 
         history.record("ignored", 50, 0).unwrap();
         assert_eq!(history.entries().unwrap().len(), 4);
-        history.clear().unwrap();
+        assert_eq!(history.clear().unwrap(), 4);
         assert_eq!(history.entries().unwrap(), []);
+    }
+
+    #[test]
+    fn clear_recent_keeps_pinned_and_older_entries() {
+        let dir = TempDir::new().unwrap();
+        let history = History::open(&dir.path().join("clipboard.sqlite")).unwrap();
+        let now = 10_000;
+        history.record("an hour ago", now - 3600, 10).unwrap();
+        history
+            .record("pinned, a minute ago", now - 60, 10)
+            .unwrap();
+        history.record("two minutes ago", now - 120, 10).unwrap();
+        let pinned = history
+            .entries()
+            .unwrap()
+            .into_iter()
+            .find(|entry| entry.text.starts_with("pinned"))
+            .unwrap();
+        history.toggle_pin(pinned.id).unwrap();
+
+        let scope = ClearScope::parse("5m").unwrap();
+        assert_eq!(scope.describe(), "the last 5 minutes");
+        assert_eq!(history.clear_scope(scope, now).unwrap(), 1);
+        let texts: Vec<_> = history
+            .entries()
+            .unwrap()
+            .into_iter()
+            .map(|entry| entry.text)
+            .collect();
+        assert_eq!(texts, ["pinned, a minute ago", "an hour ago"]);
+
+        assert_eq!(ClearScope::parse("ALL").unwrap(), ClearScope::All);
+        assert_eq!(ClearScope::parse("1h").unwrap().describe(), "the last hour");
+        assert!(ClearScope::parse("soon").is_err());
+        assert_eq!(history.clear_scope(ClearScope::All, now).unwrap(), 2);
     }
 
     #[tokio::test]

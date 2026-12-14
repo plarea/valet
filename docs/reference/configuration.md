@@ -160,7 +160,7 @@ Sources: `builtin:apps`, `builtin:clipboard`, `builtin:browser-tabs`.
 
 Actions: `builtin:open`, `builtin:copy`, `builtin:paste`, `builtin:reveal`,
 `builtin:clipboard.set`, `builtin:clipboard.paste`, `builtin:clipboard.pin`,
-`builtin:clipboard.delete`,
+`builtin:clipboard.delete`, `builtin:clipboard.clear`,
 `builtin:app.open`, `builtin:app.reveal`, `builtin:app.quit`,
 `builtin:tab.focus`, `builtin:tab.close`, `builtin:reload-environment`.
 
@@ -193,8 +193,11 @@ source = "builtin:apps"
 `builtin:clipboard` lists text copied while the launcher runs, pinned entries
 first, then newest first. Copies marked concealed or transient (password
 managers) are never recorded. Its defaults are Copy to clipboard (↵), Paste
-(⌘↵), Pin (⌘P) and Delete from history (⌃⌫); `valet clipboard clear` empties
-it.
+(⌘↵), Pin (⌘P) and Delete from history (⌃⌫), and in the action palette (⌘K)
+Clear last 5 minutes, Clear last 15 minutes and Clear all history. Timed
+clears keep pinned entries; clearing all deletes them too. The same from a
+terminal: `valet clipboard clear [--last 5m]`. For another span, add an
+action `{ name = "Clear last hour", run = "builtin:clipboard.clear", with = "1h" }`.
 
 ```toml
 [[command]]

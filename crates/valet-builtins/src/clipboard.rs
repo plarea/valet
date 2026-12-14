@@ -169,16 +169,105 @@ impl History {
             .map_err(|err| failure(&err))
     }
 
-    /// Deletes every entry, pinned ones included.
+    /// Deletes every entry, pinned ones included; returns how many.
     ///
     /// # Errors
     ///
     /// On database errors.
-    pub fn clear(&self) -> Result<(), Failure> {
+    pub fn clear(&self) -> Result<usize, Failure> {
         self.conn
             .execute("DELETE FROM entries", [])
-            .map(drop)
             .map_err(|err| failure(&err))
+    }
+
+    /// Deletes unpinned entries copied at or after `since` (seconds since
+    /// the epoch); returns how many.
+    ///
+    /// # Errors
+    ///
+    /// On database errors.
+    pub fn clear_since(&self, since: u64) -> Result<usize, Failure> {
+        let since = i64::try_from(since).unwrap_or(i64::MAX);
+        self.conn
+            .execute(
+                "DELETE FROM entries WHERE pinned = 0 AND copied_at >= ?1",
+                params![since],
+            )
+            .map_err(|err| failure(&err))
+    }
+
+    /// Clears `scope` as of `now`; returns how many entries were deleted.
+    ///
+    /// # Errors
+    ///
+    /// On database errors.
+    pub fn clear_scope(&self, scope: ClearScope, now: u64) -> Result<usize, Failure> {
+        match scope {
+            ClearScope::All => self.clear(),
+            ClearScope::Last(span) => self.clear_since(now.saturating_sub(span.as_secs())),
+        }
+    }
+}
+
+/// What to clear: everything, or unpinned entries copied recently
+/// (clipboard-clear-recent D1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClearScope {
+    /// Every entry, pinned ones included.
+    All,
+    /// Unpinned entries copied within this long.
+    Last(std::time::Duration),
+}
+
+impl ClearScope {
+    /// `all`, or a duration such as `5m`, `15m` or `1h`.
+    ///
+    /// # Errors
+    ///
+    /// When `text` is neither.
+    pub fn parse(text: &str) -> Result<Self, Failure> {
+        let text = text.trim();
+        if text.eq_ignore_ascii_case("all") {
+            return Ok(Self::All);
+        }
+        text.parse::<valet_core::config::HumanDuration>()
+            .map(|duration| Self::Last(duration.0))
+            .map_err(|err| {
+                Failure::new(format!(
+                    "clipboard.clear needs `all` or a duration such as 5m: {err}"
+                ))
+            })
+    }
+
+    /// `all clipboard history`, `the last 5 minutes`.
+    #[must_use]
+    pub fn describe(self) -> String {
+        let Self::Last(span) = self else {
+            return "all clipboard history".to_owned();
+        };
+        let seconds = span.as_secs();
+        let (count, unit) = if seconds >= 3600 && seconds % 3600 == 0 {
+            (seconds / 3600, "hour")
+        } else if seconds >= 60 && seconds % 60 == 0 {
+            (seconds / 60, "minute")
+        } else {
+            (seconds, "second")
+        };
+        if count == 1 {
+            format!("the last {unit}")
+        } else {
+            format!("the last {count} {unit}s")
+        }
+    }
+}
+
+/// `1 entry`, `3 entries`.
+#[must_use]
+pub fn entries_text(count: usize) -> String {
+    if count == 1 {
+        "1 entry".to_owned()
+    } else {
+        format!("{count} entries")
     }
 }
 

@@ -132,6 +132,8 @@ mod tests {
             "ctrl+alt+f5",
             "cmd+,",
             "cmd+enter",
+            "cmd+shift+;",
+            "cmd+shift+'",
         ] {
             let text = accelerator(&chord.parse().unwrap());
             assert!(text.parse::<Shortcut>().is_ok(), "{chord} → {text}");

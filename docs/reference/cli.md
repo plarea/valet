@@ -16,7 +16,7 @@ one JSON document for scripts and agents.
 | `valet schema` | Print the JSON Schema of config files. |
 | `valet init [--force]` | Create the config directory with a starter `valet.toml` (never overwritten), `AGENTS.md` and `schema.json` (rewritten with `--force`). The launcher does this on first start. |
 | `valet docs [topic]` | List the reference topics, or print one (`configuration`, `builtins`, `cookbook`, `items`, `protocol`, `environment`, `cli`, `launcher`); `all` prints everything, as in [`llms.txt`](../llms.txt). |
-| `valet clipboard clear` | Delete every clipboard history entry, pinned ones included. |
+| `valet clipboard clear [--last <duration>]` | Delete every clipboard history entry, pinned ones included; with `--last 5m` (or `15m`, `1h`, …) only unpinned entries copied that recently. Prints how many were deleted. |
 
 ## Examples
 
