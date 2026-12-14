@@ -14,6 +14,12 @@ license = "MIT"
 # JSON is the plugin protocol (ADR-0004); serde_json also provides `Value` for opaque item data.
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Async runtime for plugin processes (ADR-0009); crates enable only the features they use.
+tokio = { version = "1.54", default-features = false }
+# Safe signalling of plugin process groups on Unix, so valet-core needs no `unsafe`.
+nix = { version = "0.32", default-features = false, features = ["signal"] }
+# Temporary directories for tests that write plugin scripts.
+tempfile = "3"
 
 [workspace.lints.rust]
 # Unsafe code is only allowed in valet-platform, which opts out at crate level.

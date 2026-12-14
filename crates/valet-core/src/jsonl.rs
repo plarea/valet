@@ -44,6 +44,10 @@ pub enum WarningKind {
     UnknownField,
     /// An item repeated an id seen earlier in the run; it was skipped.
     DuplicateId,
+    /// A directive name that this protocol version does not define; ignored.
+    UnknownDirective,
+    /// A directive that is not allowed in this kind of run; ignored.
+    DirectiveNotAllowed,
 }
 
 /// A rejected line.
@@ -291,6 +295,60 @@ fn too_long(line: usize) -> LineError {
     }
 }
 
+/// Splits a byte stream into lines for a [`LineParser`].
+///
+/// It keeps at most [`MAX_LINE_BYTES`] plus a `\r\n` of the current line;
+/// the rest of an oversized line is dropped as it is fed, never buffered.
+/// Both [`JsonLines`] and the asynchronous plugin reader use it.
+#[derive(Debug, Default)]
+pub struct LineAccumulator {
+    buf: Vec<u8>,
+    too_long: bool,
+}
+
+impl LineAccumulator {
+    /// An empty accumulator.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Takes bytes from `available` up to and including the first `\n`.
+    /// Returns how many bytes were taken and whether a line is now complete.
+    pub fn feed(&mut self, available: &[u8]) -> (usize, bool) {
+        let (len, complete) = match available.iter().position(|&b| b == b'\n') {
+            Some(index) => (index + 1, true),
+            None => (available.len(), false),
+        };
+        if !self.too_long {
+            if self.buf.len() + len > MAX_LINE_BYTES + 2 {
+                self.too_long = true;
+                self.buf = Vec::new();
+            } else {
+                self.buf.extend_from_slice(&available[..len]);
+            }
+        }
+        (len, complete)
+    }
+
+    /// Parses the line accumulated so far and starts a new one.
+    pub fn take_line(&mut self, parser: &mut LineParser) -> Line {
+        let line = if self.too_long {
+            parser.too_long_line()
+        } else {
+            parser.parse_line(&self.buf)
+        };
+        self.buf.clear();
+        self.too_long = false;
+        line
+    }
+
+    /// At end of input: parses a final line that had no line ending, if any.
+    pub fn finish(&mut self, parser: &mut LineParser) -> Option<Line> {
+        (self.too_long || !self.buf.is_empty()).then(|| self.take_line(parser))
+    }
+}
+
 /// Reads JSON Lines from a reader, producing one [`Line`] per input line as
 /// soon as the line is complete.
 ///
@@ -299,7 +357,7 @@ fn too_long(line: usize) -> LineError {
 pub struct JsonLines<R> {
     reader: R,
     parser: LineParser,
-    buf: Vec<u8>,
+    lines: LineAccumulator,
     done: bool,
 }
 
@@ -309,7 +367,7 @@ impl<R: BufRead> JsonLines<R> {
         Self {
             reader,
             parser: LineParser::new(),
-            buf: Vec::new(),
+            lines: LineAccumulator::new(),
             done: false,
         }
     }
@@ -322,8 +380,6 @@ impl<R: BufRead> Iterator for JsonLines<R> {
         if self.done {
             return None;
         }
-        self.buf.clear();
-        let mut too_long = false;
         loop {
             let available = match self.reader.fill_buf() {
                 Ok(available) => available,
@@ -335,35 +391,12 @@ impl<R: BufRead> Iterator for JsonLines<R> {
             };
             if available.is_empty() {
                 self.done = true;
-                return if too_long {
-                    Some(Ok(self.parser.too_long_line()))
-                } else if self.buf.is_empty() {
-                    None
-                } else {
-                    Some(Ok(self.parser.parse_line(&self.buf)))
-                };
+                return self.lines.finish(&mut self.parser).map(Ok);
             }
-            let (len, complete) = match available.iter().position(|&b| b == b'\n') {
-                Some(index) => (index + 1, true),
-                None => (available.len(), false),
-            };
-            if !too_long {
-                // Keep at most the limit plus a `\r\n`; anything longer is
-                // certainly too long and is dropped as it is read.
-                if self.buf.len() + len > MAX_LINE_BYTES + 2 {
-                    too_long = true;
-                    self.buf = Vec::new();
-                } else {
-                    self.buf.extend_from_slice(&available[..len]);
-                }
-            }
+            let (len, complete) = self.lines.feed(available);
             self.reader.consume(len);
             if complete {
-                return Some(Ok(if too_long {
-                    self.parser.too_long_line()
-                } else {
-                    self.parser.parse_line(&self.buf)
-                }));
+                return Some(Ok(self.lines.take_line(&mut self.parser)));
             }
         }
     }
@@ -506,7 +539,7 @@ mod tests {
         // A small buffer shows the line is consumed in pieces.
         let mut lines = JsonLines::new(BufReader::with_capacity(4096, input.as_slice()));
         let first = lines.next().unwrap().unwrap();
-        assert!(lines.buf.capacity() <= MAX_LINE_BYTES + 4096 + 2);
+        assert!(lines.lines.buf.capacity() <= MAX_LINE_BYTES + 4096 + 2);
         let err = error(first.outcome);
         assert_eq!((err.line, err.kind), (1, ErrorKind::TooLong));
         assert_eq!(title(&lines.next().unwrap().unwrap().outcome), "B");

@@ -28,8 +28,8 @@ adds process execution. It must stay free of `unsafe` code (only
 
 ### D1. Tokio, minimal features ([ADR-0009](../../../docs/decisions/0009-tokio-async-runtime.md))
 
-`valet-core` depends on `tokio` with `process`, `io-util`, `time`, `rt` and
-`sync`. Tests add `macros` and `rt-multi-thread` as dev features.
+`valet-core` depends on `tokio` with `process`, `io-util`, `time`, `rt`,
+`sync` and `macros` (for `join!`). Tests add `rt-multi-thread`.
 
 ### D2. API: two async functions and an invocation struct
 

@@ -31,7 +31,7 @@ async runtime should it use?
 Chosen option: "Tokio", because Tauri already runs on Tokio, so the app has a
 single runtime, and `tokio::process` covers process groups, piped I/O, timeouts
 and cancellation by dropping a future. `valet-core` enables only the features
-it uses (`process`, `io-util`, `time`, `rt`, `sync`); binaries choose the
+it uses (`process`, `io-util`, `time`, `rt`, `sync`, `macros`); binaries choose the
 scheduler.
 
 ### Consequences

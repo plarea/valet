@@ -197,7 +197,10 @@ If an action prints items to stdout, Valet **pushes them as a new list**
 | `VALET_COMMAND` | ID of the command being run |
 | `VALET_CACHE_DIR` | A per-command directory the plugin may use for its own caching |
 
-### 4.4 Rules (to be finalized in the `plugin-protocol` spec)
+### 4.4 Rules
+
+The full rules are in the `plugin-protocol` spec; plugin authors should read
+[`reference/protocol.md`](reference/protocol.md). In summary:
 
 - Exit code 0 means success; non-zero shows stderr in the launcher as an error.
 - stderr is always captured into Valet's log, never parsed.
@@ -205,8 +208,8 @@ If an action prints items to stdout, Valet **pushes them as a new list**
 - Cancelled runs are terminated, along with their whole process group.
 - Lines that are not valid items are reported (with line number) by
   `valet run` and `valet doctor`, and skipped by the launcher.
-- Directives (close, notify, set query, …) are reserved as lines with a
-  `"$valet"` key, e.g. `{"$valet": "notify", "message": "Copied"}`.
+- Directives are lines with a `"$valet"` key. Protocol version 1 defines
+  `notify`, `set-query` and `stay`, e.g. `{"$valet": "notify", "message": "Copied"}`.
 
 ### 4.5 Built-ins
 
