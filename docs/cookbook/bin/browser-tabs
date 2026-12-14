@@ -1,0 +1,63 @@
+#!/bin/bash
+# Lists, switches to and closes the tabs of a Chromium-based browser (Brave,
+# Chrome, Arc, Edge) with JavaScript for Automation. Valet items, one per
+# line. macOS asks once whether Valet may control the browser.
+#
+#   browser-tabs list  [browser]          # default "Brave Browser"
+#   browser-tabs focus <browser> <tab id>
+#   browser-tabs close <browser> <tab id>...
+set -euo pipefail
+
+command=${1:-list}
+shift || true
+if [[ "${command}" == list && $# -eq 0 ]]; then set -- "Brave Browser"; fi
+
+exec osascript -l JavaScript - "${command}" "$@" <<'JXA'
+function run(argv) {
+  const [command, browser, ...ids] = argv;
+  const app = Application(browser);
+  if (command === "list") {
+    if (!app.running()) return "";
+    const windows = app.windows.id();
+    const tabIds = app.windows.tabs.id();
+    const titles = app.windows.tabs.title();
+    const urls = app.windows.tabs.url();
+    const lines = [];
+    windows.forEach((window, w) => {
+      tabIds[w].forEach((tab, t) => {
+        const url = urls[w][t] || "";
+        lines.push(JSON.stringify({
+          id: String(tab),
+          title: titles[w][t] || url,
+          subtitle: url,
+          icon: { symbol: "tabs" },
+          data: { browser: browser, window: window, tab: String(tab), url: url },
+        }));
+      });
+    });
+    return lines.join("\n");
+  }
+  const windows = app.windows();
+  if (command === "focus") {
+    for (let w = 0; w < windows.length; w++) {
+      const index = windows[w].tabs.id().map(String).indexOf(ids[0]);
+      if (index >= 0) {
+        windows[w].activeTabIndex = index + 1;
+        windows[w].index = 1;
+        app.activate();
+        return "";
+      }
+    }
+    throw new Error("the tab is no longer open");
+  }
+  if (command === "close") {
+    for (let w = 0; w < windows.length; w++) {
+      windows[w].tabs.id().map(String).forEach((id) => {
+        if (ids.includes(id)) windows[w].tabs.byId(Number(id)).close();
+      });
+    }
+    return JSON.stringify({ $valet: "notify", message: "Closed tab" });
+  }
+  throw new Error("usage: browser-tabs list|focus|close …");
+}
+JXA

@@ -399,6 +399,27 @@ source = "builtin:browser-tabs"
 args = { browser = "Google Chrome" }
 ```
 
+## Browser tabs from a script
+
+The same without the built-in: a script lists the tabs and the actions call
+it back, so you can change what it shows or does. Copy
+[`cookbook/bin/browser-tabs`](cookbook/bin/browser-tabs) to
+`~/.config/valet/bin/` and make it executable (`chmod +x`). Closing a tab
+closes the launcher.
+
+```toml
+[[command]]
+id = "tabs"
+name = "Browser tabs"
+hotkey = "cmd+shift+'"
+source = { exec = ["browser-tabs", "list", "Brave Browser"] }
+actions = [
+  { key = "enter", name = "Switch to tab", exec = ["browser-tabs", "focus", "{{data.browser}}", "{{id}}"] },
+  { key = "cmd+c", name = "Copy URL", run = "builtin:copy", with = "{{data.url}}" },
+  { key = "cmd+w", name = "Close tab", exec = ["browser-tabs", "close", "{{data.browser}}", "{{id}}"] },
+]
+```
+
 ## Clipboard history
 
 Enter copies the entry, ⌘↵ pastes it into the app you were using (needs the
