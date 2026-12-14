@@ -632,7 +632,7 @@ The order is chosen to prove the riskiest parts (window UX, protocol) first.
 
 | Question | Where it gets decided |
 | --- | --- |
-| Web frontend toolchain for the Tauri UI (plain TypeScript vs. a framework; package manager) | `launcher-ui` change |
+| ~~Web frontend toolchain for the Tauri UI~~ | Decided: [ADR-0011](decisions/0011-launcher-frontend-toolchain.md) |
 | Directive vocabulary and exact protocol error semantics | `plugin-protocol` change |
 | Should sources stream live updates while the panel is open (e.g. tabs changing)? | `plugin-protocol` change |
 | TypeScript vs. Lua for the optional SDK (or both) | Later ADR |
