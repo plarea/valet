@@ -27,11 +27,13 @@ pub fn run(dir: &Path, as_json: bool) -> bool {
         .build()
         .expect("a current-thread runtime starts");
     let base = runtime.block_on(environment::base(process_env));
+    let bundle_bin = environment::current_bundle_bin();
     let resolved = environment::resolve(&Inputs {
         base: base.env.clone(),
         base_origin: base.origin,
         config_dir: Some(dir),
         config_env: &config.env,
+        bundle_bin: bundle_bin.as_deref(),
     });
     let env = resolved.env();
     let missing: Vec<(String, String)> = config

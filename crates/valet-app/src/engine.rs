@@ -154,11 +154,13 @@ pub fn problems_notice(count: usize) -> String {
 }
 
 fn resolve_env(base: &(Env, Origin), config: &Config) -> Env {
+    let bundle_bin = environment::current_bundle_bin();
     environment::resolve(&Inputs {
         base: base.0.clone(),
         base_origin: base.1,
         config_dir: Some(&config.dir),
         config_env: &config.env,
+        bundle_bin: bundle_bin.as_deref(),
     })
     .env()
 }

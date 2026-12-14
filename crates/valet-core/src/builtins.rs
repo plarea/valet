@@ -247,6 +247,13 @@ pub fn retired(name: &str, kind: Kind) -> Option<&'static str> {
         .map(|(_, _, replacement)| *replacement)
 }
 
+/// The known built-in of `kind` closest to `name` (without the prefix),
+/// within two edits.
+#[must_use]
+pub fn closest(name: &str, kind: Kind) -> Option<&'static str> {
+    crate::suggest::closest(name, names(kind))
+}
+
 /// Looks up a built-in by name (without the prefix) and kind.
 #[must_use]
 pub fn find(name: &str, kind: Kind) -> Option<&'static Builtin> {

@@ -9,6 +9,7 @@ mod doctor;
 mod list;
 mod run;
 mod setup;
+mod source;
 mod validate;
 
 use std::path::PathBuf;
@@ -109,6 +110,18 @@ enum Command {
         #[arg(long, value_name = "DIR")]
         config: Option<PathBuf>,
     },
+    /// Print a built-in source's items as plugin-protocol JSON Lines, for use
+    /// in plugins: `source = { exec = ["valet", "source", "builtin:apps"] }`.
+    Source {
+        /// The built-in source, e.g. `builtin:clipboard` (the prefix is optional).
+        name: String,
+        /// The query, for built-ins that take one.
+        #[arg(long, short)]
+        query: Option<String>,
+        /// Arguments as a JSON object, like a command's `args`.
+        #[arg(long, value_name = "JSON")]
+        args: Option<String>,
+    },
     /// Manage clipboard history.
     Clipboard {
         #[command(subcommand)]
@@ -163,6 +176,9 @@ fn main() -> ExitCode {
         Command::Clipboard {
             action: ClipboardCommand::Clear { last },
         } => clear_clipboard(last.as_deref()),
+        Command::Source { name, query, args } => {
+            source::run(&name, query.as_deref(), args.as_deref())
+        }
         Command::Schema => {
             println!(
                 "{}",

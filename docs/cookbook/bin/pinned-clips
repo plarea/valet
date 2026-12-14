@@ -1,0 +1,6 @@
+#!/bin/sh
+# Prints only the pinned entries of Valet's clipboard history, as Valet items.
+# Built on `valet source`, which prints any built-in source's items. Needs jq.
+set -eu
+
+valet source builtin:clipboard | jq -c 'select(.data.pinned)'

@@ -16,6 +16,7 @@ one JSON document for scripts and agents.
 | `valet schema` | Print the JSON Schema of config files. |
 | `valet init [--force]` | Create the config directory with a starter `valet.toml` (never overwritten), `AGENTS.md` and `schema.json` (rewritten with `--force`). The launcher does this on first start. |
 | `valet docs [topic]` | List the reference topics, or print one (`configuration`, `builtins`, `cookbook`, `items`, `protocol`, `environment`, `cli`, `launcher`); `all` prints everything, as in [`llms.txt`](../llms.txt). |
+| `valet source <builtin> [-q <query>] [--args <json>]` | Print a built-in source's items (`builtin:apps`, `builtin:clipboard`; the prefix is optional) as plugin-protocol JSON Lines, unranked, as the launcher gets them. Use it in plugins: `source = { exec = ["valet", "source", "builtin:apps"] }`, or filter it in a script. Exit 2 for an unknown built-in, 1 if the source fails. |
 | `valet clipboard clear [--last <duration>]` | Delete every clipboard history entry, pinned ones included; with `--last 5m` (or `15m`, `1h`, …) only unpinned entries copied that recently. Prints how many were deleted. |
 
 ## Examples
@@ -25,6 +26,7 @@ valet run repos --query val                      # ranked titles and subtitles
 valet run repos --query val --json | jq '.sections[0].rows[0]'
 valet run repos --select https://github.com/plarea/valet --action cmd+c --dry-run
 valet list actions --json
+valet source builtin:clipboard | jq -c 'select(.data.pinned)'
 ```
 
 ## Files Valet writes

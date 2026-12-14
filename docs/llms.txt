@@ -418,6 +418,26 @@ actions = [
 ]
 ```
 
+### Only pinned entries (built-in data in a plugin)
+
+`valet source builtin:clipboard` prints the history as plugin items, so a
+script can filter it and keep the built-in actions. Copy
+[`cookbook/bin/pinned-clips`](cookbook/bin/pinned-clips) to
+`~/.config/valet/bin/` (it needs `jq`):
+
+```toml
+[[command]]
+id = "pinned"
+name = "Pinned clips"
+keyword = "pin"
+source = { exec = ["pinned-clips"] }
+actions = [
+  { key = "enter", run = "builtin:clipboard.paste" },
+  { key = "cmd+c", run = "builtin:clipboard.set" },
+  { key = "cmd+p", name = "Unpin", run = "builtin:clipboard.pin" },
+]
+```
+
 ## Applications
 
 Installed apps already show in root search; this gives them a keyword of
@@ -430,6 +450,20 @@ name = "Applications"
 keyword = "a"
 hotkey = "ctrl+alt+a"
 source = "builtin:apps"
+```
+
+The same list as plain data, for a script to filter or combine with its own
+items (rows keep their app icons):
+
+```toml
+[[command]]
+id = "apps-data"
+name = "Applications (from valet source)"
+source = { exec = ["valet", "source", "builtin:apps"] }
+actions = [
+  { key = "enter", run = "builtin:app.open" },
+  { key = "cmd+shift+f", run = "builtin:app.reveal" },
+]
 ```
 
 ## Recent downloads (a script plugin)
@@ -731,8 +765,9 @@ Later layers win:
    takes more than 3 seconds, Valet uses its own process environment instead
    and `valet doctor` says why. `PWD`, `OLDPWD`, `SHLVL` and `_` are dropped.
 2. **Defaults** appended to `PATH` if missing: `/opt/homebrew/bin`,
-   `/usr/local/bin`, `~/.local/bin`, `~/.cargo/bin` and
-   `~/.config/valet/bin`.
+   `/usr/local/bin`, `~/.local/bin`, `~/.cargo/bin`,
+   `~/.config/valet/bin` and, when Valet runs from `Valet.app`, the app's
+   `Contents/MacOS` (so plugins can run `valet` without Homebrew).
 3. **`[env]`** in `valet.toml`. Values may use `$NAME`, `${NAME}`, `$$` (a
    literal `$`) and `~` at the start or after a `:`. Variables refer to the
    environment from steps 1–2, not to other `[env]` entries.
@@ -775,6 +810,7 @@ one JSON document for scripts and agents.
 | `valet schema` | Print the JSON Schema of config files. |
 | `valet init [--force]` | Create the config directory with a starter `valet.toml` (never overwritten), `AGENTS.md` and `schema.json` (rewritten with `--force`). The launcher does this on first start. |
 | `valet docs [topic]` | List the reference topics, or print one (`configuration`, `builtins`, `cookbook`, `items`, `protocol`, `environment`, `cli`, `launcher`); `all` prints everything, as in [`llms.txt`](../llms.txt). |
+| `valet source <builtin> [-q <query>] [--args <json>]` | Print a built-in source's items (`builtin:apps`, `builtin:clipboard`; the prefix is optional) as plugin-protocol JSON Lines, unranked, as the launcher gets them. Use it in plugins: `source = { exec = ["valet", "source", "builtin:apps"] }`, or filter it in a script. Exit 2 for an unknown built-in, 1 if the source fails. |
 | `valet clipboard clear [--last <duration>]` | Delete every clipboard history entry, pinned ones included; with `--last 5m` (or `15m`, `1h`, …) only unpinned entries copied that recently. Prints how many were deleted. |
 
 ## Examples
@@ -784,6 +820,7 @@ valet run repos --query val                      # ranked titles and subtitles
 valet run repos --query val --json | jq '.sections[0].rows[0]'
 valet run repos --select https://github.com/plarea/valet --action cmd+c --dry-run
 valet list actions --json
+valet source builtin:clipboard | jq -c 'select(.data.pinned)'
 ```
 
 ## Files Valet writes

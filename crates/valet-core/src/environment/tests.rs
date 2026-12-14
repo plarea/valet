@@ -31,7 +31,35 @@ fn resolve_with(base: Env, origin: Origin, config_env: &[(&str, &str)]) -> Resol
         base_origin: origin,
         config_dir: Some(Path::new("/Users/ada/.config/valet")),
         config_env: &config_env,
+        bundle_bin: None,
     })
+}
+
+#[test]
+fn bundled_cli_is_a_default_after_the_config_bin() {
+    let exe = Path::new("/Applications/Valet.app/Contents/MacOS/valet-app");
+    let bin = bundle_bin(exe).unwrap();
+    assert_eq!(bin, Path::new("/Applications/Valet.app/Contents/MacOS"));
+    assert_eq!(bundle_bin(Path::new("/opt/homebrew/bin/valet")), None);
+    assert_eq!(bundle_bin(Path::new("/x/target/debug/valet")), None);
+
+    let config_env = BTreeMap::new();
+    let resolved = resolve(&Inputs {
+        base: env(&[("HOME", "/Users/ada"), ("PATH", "/usr/bin")]),
+        base_origin: Origin::Shell,
+        config_dir: Some(Path::new("/Users/ada/.config/valet")),
+        config_env: &config_env,
+        bundle_bin: Some(&bin),
+    });
+    let last = resolved.path.last().unwrap();
+    assert_eq!(last.dir, "/Applications/Valet.app/Contents/MacOS");
+    assert_eq!(last.origin, Origin::Default);
+    let config_bin = resolved
+        .path
+        .iter()
+        .position(|entry| entry.dir == "/Users/ada/.config/valet/bin")
+        .unwrap();
+    assert_eq!(config_bin, resolved.path.len() - 2);
 }
 
 const DEFAULTS: [(&str, Origin); 5] = [

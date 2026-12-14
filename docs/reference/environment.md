@@ -17,8 +17,9 @@ Later layers win:
    takes more than 3 seconds, Valet uses its own process environment instead
    and `valet doctor` says why. `PWD`, `OLDPWD`, `SHLVL` and `_` are dropped.
 2. **Defaults** appended to `PATH` if missing: `/opt/homebrew/bin`,
-   `/usr/local/bin`, `~/.local/bin`, `~/.cargo/bin` and
-   `~/.config/valet/bin`.
+   `/usr/local/bin`, `~/.local/bin`, `~/.cargo/bin`,
+   `~/.config/valet/bin` and, when Valet runs from `Valet.app`, the app's
+   `Contents/MacOS` (so plugins can run `valet` without Homebrew).
 3. **`[env]`** in `valet.toml`. Values may use `$NAME`, `${NAME}`, `$$` (a
    literal `$`) and `~` at the start or after a `:`. Variables refer to the
    environment from steps 1–2, not to other `[env]` entries.

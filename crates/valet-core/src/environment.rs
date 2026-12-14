@@ -8,7 +8,7 @@ mod capture;
 mod expand;
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
@@ -75,6 +75,29 @@ pub struct Inputs<'a> {
     pub config_dir: Option<&'a Path>,
     /// `[env]` from the config, unexpanded.
     pub config_env: &'a BTreeMap<String, String>,
+    /// The app bundle directory holding the bundled `valet`, appended after
+    /// the config's `bin/` (see [`bundle_bin`]).
+    pub bundle_bin: Option<&'a Path>,
+}
+
+/// The directory holding the bundled `valet` when `exe` (a resolved
+/// executable path) is inside an app bundle: `…/X.app/Contents/MacOS`.
+#[must_use]
+pub fn bundle_bin(exe: &Path) -> Option<PathBuf> {
+    let dir = exe.parent()?;
+    let contents = dir.parent()?;
+    let bundle = contents.parent()?;
+    let in_bundle = dir.file_name()? == "MacOS"
+        && contents.file_name()? == "Contents"
+        && bundle.extension()? == "app";
+    in_bundle.then(|| dir.to_path_buf())
+}
+
+/// [`bundle_bin`] for the running executable.
+#[must_use]
+pub fn current_bundle_bin() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?.canonicalize().ok()?;
+    bundle_bin(&exe)
 }
 
 /// The resolved environment with provenance.
@@ -132,6 +155,11 @@ pub fn resolve(inputs: &Inputs<'_>) -> Resolved {
             inputs
                 .config_dir
                 .map(|dir| dir.join("bin").to_string_lossy().into_owned()),
+        )
+        .chain(
+            inputs
+                .bundle_bin
+                .map(|dir| dir.to_string_lossy().into_owned()),
         );
     for dir in defaults {
         if !path.iter().any(|entry| entry.dir == dir) {

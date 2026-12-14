@@ -111,11 +111,13 @@ async fn run_async(config: &Arc<Config>, options: &Options<'_>) -> bool {
 async fn plugin_env(config: &Config) -> Env {
     let process_env: Env = std::env::vars().collect();
     let base = environment::base(process_env).await;
+    let bundle_bin = environment::current_bundle_bin();
     environment::resolve(&Inputs {
         base: base.env,
         base_origin: base.origin,
         config_dir: Some(&config.dir),
         config_env: &config.env,
+        bundle_bin: bundle_bin.as_deref(),
     })
     .env()
 }

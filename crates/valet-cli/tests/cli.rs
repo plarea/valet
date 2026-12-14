@@ -633,3 +633,44 @@ fn doctor_reports_app_status() {
     assert_eq!(report["app"]["running"], true);
     assert_eq!(report["app"]["accessibility"], true);
 }
+
+#[test]
+fn source_prints_builtin_items_as_protocol_lines() {
+    // A temporary HOME, so the history is never the user's.
+    let home = TempDir::new().unwrap();
+    let data = home.path().join(".local/share/valet");
+    fs::create_dir_all(&data).unwrap();
+    let history =
+        valet_builtins::clipboard::History::open(&data.join(valet_builtins::clipboard::FILE_NAME))
+            .unwrap();
+    history.record("first", 1_000, 100).unwrap();
+    history.record("second", 2_000, 100).unwrap();
+    drop(history);
+
+    let output = valet_isolated(home.path(), &["source", "builtin:clipboard"]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    let text = stdout(&output);
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 2, "{text}");
+    for line in &lines {
+        let value: Value = serde_json::from_str(line).unwrap();
+        let (item, unknown) = valet_core::item::item_from_value(value).expect("a valid item");
+        assert_eq!(unknown, []);
+        let data = item.data.unwrap();
+        assert!(data["text"].is_string() && data["pinned"].is_boolean());
+    }
+    // The prefix is optional.
+    let output = valet_isolated(home.path(), &["source", "clipboard"]);
+    assert_eq!(stdout(&output).lines().count(), 2);
+}
+
+#[test]
+fn source_rejects_unknown_builtins_and_bad_args() {
+    let home = TempDir::new().unwrap();
+    let output = valet_isolated(home.path(), &["source", "builtin:clipbaord"]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(stderr(&output).contains("did you mean `builtin:clipboard`?"));
+    let output = valet_isolated(home.path(), &["source", "apps", "--args", "[1]"]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(stderr(&output).contains("--args must be a JSON object"));
+}

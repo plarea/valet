@@ -127,6 +127,26 @@ actions = [
 ]
 ```
 
+### Only pinned entries (built-in data in a plugin)
+
+`valet source builtin:clipboard` prints the history as plugin items, so a
+script can filter it and keep the built-in actions. Copy
+[`cookbook/bin/pinned-clips`](cookbook/bin/pinned-clips) to
+`~/.config/valet/bin/` (it needs `jq`):
+
+```toml
+[[command]]
+id = "pinned"
+name = "Pinned clips"
+keyword = "pin"
+source = { exec = ["pinned-clips"] }
+actions = [
+  { key = "enter", run = "builtin:clipboard.paste" },
+  { key = "cmd+c", run = "builtin:clipboard.set" },
+  { key = "cmd+p", name = "Unpin", run = "builtin:clipboard.pin" },
+]
+```
+
 ## Applications
 
 Installed apps already show in root search; this gives them a keyword of
@@ -139,6 +159,20 @@ name = "Applications"
 keyword = "a"
 hotkey = "ctrl+alt+a"
 source = "builtin:apps"
+```
+
+The same list as plain data, for a script to filter or combine with its own
+items (rows keep their app icons):
+
+```toml
+[[command]]
+id = "apps-data"
+name = "Applications (from valet source)"
+source = { exec = ["valet", "source", "builtin:apps"] }
+actions = [
+  { key = "enter", run = "builtin:app.open" },
+  { key = "cmd+shift+f", run = "builtin:app.reveal" },
+]
 ```
 
 ## Recent downloads (a script plugin)
