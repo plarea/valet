@@ -5,6 +5,7 @@
 mod clipboard;
 mod engine;
 mod hotkeys;
+mod icons;
 mod input;
 mod panel;
 #[cfg(target_os = "macos")]
@@ -16,6 +17,9 @@ use tauri::{Manager, RunEvent, WindowEvent};
 fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .register_asynchronous_uri_scheme_protocol(icons::SCHEME, |_ctx, request, responder| {
+            icons::respond(&request, responder);
+        })
         .invoke_handler(tauri::generate_handler![input::input, input::view])
         .setup(|app| {
             #[cfg(target_os = "macos")]

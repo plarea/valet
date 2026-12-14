@@ -353,6 +353,16 @@ button kbd {
   background: var(--sel-icon);
 }
 
+/* App icons have their own shape and background. */
+.icon:has(> .app-icon) {
+  background: none;
+}
+
+.app-icon {
+  width: 28px;
+  height: 28px;
+}
+
 .emoji {
   font-size: 16px;
   line-height: 1;

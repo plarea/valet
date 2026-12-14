@@ -63,6 +63,21 @@ export function svgIcon(name, size = 16) {
 }
 
 /**
+ * An application's icon, served by the app (`valeticon:`); the generic app
+ * glyph if it cannot be found.
+ * @param {string} app A path or bundle identifier.
+ */
+function appIcon(app) {
+  const img = document.createElement("img");
+  img.className = "app-icon";
+  img.alt = "";
+  img.decoding = "async";
+  img.src = `valeticon://localhost/${encodeURIComponent(app)}`;
+  img.addEventListener("error", () => img.replaceWith(svgIcon("app")), { once: true });
+  return img;
+}
+
+/**
  * The icon for a row: its own symbol or emoji, else one for its source.
  * @param {{icon?: Record<string, string> | null, subtitle?: string | null}} row
  */
@@ -75,7 +90,7 @@ export function rowIcon(row) {
     return span;
   }
   if (icon.symbol && icon.symbol in ICONS) return svgIcon(icon.symbol);
-  if (icon.app) return svgIcon("app");
+  if (icon.app) return appIcon(icon.app);
   if (icon.path) return svgIcon("file");
   return svgIcon(BUILTIN_ICONS[row.subtitle ?? ""] ?? "command");
 }
