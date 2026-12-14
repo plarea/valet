@@ -27,8 +27,7 @@ consecutive runs SHALL score higher than scattered matches.
 
 #### Scenario: Keyword match
 
-- **WHEN** an item titled `Visual Studio Code` has keyword `vscode` and the
-  query is `vsc`
+- **WHEN** an item titled `Code` has keyword `vscode` and the query is `vsc`
 - **THEN** it matches with no highlighted positions
 
 #### Scenario: Non-ASCII title

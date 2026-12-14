@@ -66,6 +66,19 @@ fn default_location_on_macos() {
 }
 
 #[test]
+fn data_and_cache_dirs() {
+    let home = Some(OsStr::new("/Users/ada"));
+    assert_eq!(
+        data_dir_from(None, home).unwrap(),
+        Path::new("/Users/ada/.local/share/valet")
+    );
+    assert_eq!(
+        cache_dir_from(Some(OsStr::new("/c")), home).unwrap(),
+        Path::new("/c/valet")
+    );
+}
+
+#[test]
 fn xdg_override() {
     assert_eq!(
         config_dir_from(Some(OsStr::new("/tmp/cfg")), Some(OsStr::new("/Users/ada"))).unwrap(),

@@ -35,28 +35,64 @@ pub const COMMANDS_DIR: &str = "commands";
 /// The default launcher hotkey.
 pub const DEFAULT_HOTKEY: &str = "alt+space";
 
+/// `$<xdg>/valet` when `xdg` is an absolute path, otherwise
+/// `$HOME/<fallback>/valet`.
+fn xdg_dir(xdg: Option<&OsStr>, home: Option<&OsStr>, fallback: &str) -> Option<PathBuf> {
+    if let Some(xdg) = xdg.map(Path::new).filter(|path| path.is_absolute()) {
+        return Some(xdg.join("valet"));
+    }
+    home.filter(|home| !home.is_empty())
+        .map(|home| Path::new(home).join(fallback).join("valet"))
+}
+
 /// The config directory for the given `XDG_CONFIG_HOME` and `HOME` values:
 /// `$XDG_CONFIG_HOME/valet` when it is an absolute path, otherwise
 /// `$HOME/.config/valet`. `None` when neither is usable.
 #[must_use]
 pub fn config_dir_from(xdg_config_home: Option<&OsStr>, home: Option<&OsStr>) -> Option<PathBuf> {
-    if let Some(xdg) = xdg_config_home
-        .map(Path::new)
-        .filter(|path| path.is_absolute())
-    {
-        return Some(xdg.join("valet"));
-    }
-    home.filter(|home| !home.is_empty())
-        .map(|home| Path::new(home).join(".config").join("valet"))
+    xdg_dir(xdg_config_home, home, ".config")
+}
+
+/// The data directory (frecency, clipboard history): `$XDG_DATA_HOME/valet`
+/// or `$HOME/.local/share/valet`.
+#[must_use]
+pub fn data_dir_from(xdg_data_home: Option<&OsStr>, home: Option<&OsStr>) -> Option<PathBuf> {
+    xdg_dir(xdg_data_home, home, ".local/share")
+}
+
+/// The cache directory (source results, plugin caches):
+/// `$XDG_CACHE_HOME/valet` or `$HOME/.cache/valet`.
+#[must_use]
+pub fn cache_dir_from(xdg_cache_home: Option<&OsStr>, home: Option<&OsStr>) -> Option<PathBuf> {
+    xdg_dir(xdg_cache_home, home, ".cache")
+}
+
+fn from_env(
+    var: &str,
+    resolve: fn(Option<&OsStr>, Option<&OsStr>) -> Option<PathBuf>,
+) -> Option<PathBuf> {
+    resolve(
+        std::env::var_os(var).as_deref(),
+        std::env::var_os("HOME").as_deref(),
+    )
 }
 
 /// The config directory of the current process's environment.
 #[must_use]
 pub fn config_dir() -> Option<PathBuf> {
-    config_dir_from(
-        std::env::var_os("XDG_CONFIG_HOME").as_deref(),
-        std::env::var_os("HOME").as_deref(),
-    )
+    from_env("XDG_CONFIG_HOME", config_dir_from)
+}
+
+/// The data directory of the current process's environment.
+#[must_use]
+pub fn data_dir() -> Option<PathBuf> {
+    from_env("XDG_DATA_HOME", data_dir_from)
+}
+
+/// The cache directory of the current process's environment.
+#[must_use]
+pub fn cache_dir() -> Option<PathBuf> {
+    from_env("XDG_CACHE_HOME", cache_dir_from)
 }
 
 /// A problem found while loading or validating the configuration.

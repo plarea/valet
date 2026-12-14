@@ -271,22 +271,51 @@ pub struct ActionReport {
 /// delivered before a failure stay delivered.
 pub async fn run_source(
     invocation: &Invocation,
-    mut on_line: impl FnMut(Line),
+    mut on_line: impl FnMut(Line) + Send,
 ) -> Result<SourceReport, RunError> {
     let mut report = SourceReport::default();
-    let stderr = process::run(invocation, None, &mut |line| {
-        let line = check_directive(line, RunKind::Source);
-        report.lines += 1;
-        match line.outcome {
-            Outcome::Item { .. } => report.items += 1,
-            Outcome::Invalid(_) => report.invalid += 1,
-            _ => {}
-        }
-        on_line(line);
-    })
+    let stderr = process::run(
+        invocation,
+        None,
+        process::Stdout::Lines(&mut |line| {
+            let line = check_directive(line, RunKind::Source);
+            report.lines += 1;
+            match line.outcome {
+                Outcome::Item { .. } => report.items += 1,
+                Outcome::Invalid(_) => report.invalid += 1,
+                _ => {}
+            }
+            on_line(line);
+        }),
+    )
     .await?;
     report.stderr = stderr;
     Ok(report)
+}
+
+/// The most stdout [`run_source_raw`] accepts: 16 MiB.
+pub const RAW_OUTPUT_LIMIT: usize = 16 * 1024 * 1024;
+
+/// Runs a source and returns all of its stdout and the end of its stderr,
+/// for sources whose output is mapped from raw JSON rather than read as
+/// items.
+///
+/// # Errors
+///
+/// As for [`run_source`]; output beyond [`RAW_OUTPUT_LIMIT`] is an
+/// [`RunError::Io`] error.
+pub async fn run_source_raw(invocation: &Invocation) -> Result<(Vec<u8>, String), RunError> {
+    let mut buf = Vec::new();
+    let stderr = process::run(
+        invocation,
+        None,
+        process::Stdout::Raw {
+            buf: &mut buf,
+            limit: RAW_OUTPUT_LIMIT,
+        },
+    )
+    .await?;
+    Ok((buf, stderr))
 }
 
 /// Runs an action with `items` as its input.
@@ -312,26 +341,32 @@ pub async fn run_action(invocation: &Invocation, items: &[Item]) -> Result<Actio
         warnings: Vec::new(),
         stderr: String::new(),
     };
-    let stderr = process::run(invocation, Some(input), &mut |line| {
-        match check_directive(line, RunKind::Action).outcome {
-            Outcome::Item { item, warnings } => {
-                pushed.push(item);
-                report.warnings.extend(warnings);
-            }
-            Outcome::Directive(directive) => {
-                match parse_directive(0, &directive, RunKind::Action) {
-                    Ok(ParsedDirective::Notify { message }) => report.notifications.push(message),
-                    Ok(ParsedDirective::SetQuery { query }) => report.set_query = Some(query),
-                    Ok(ParsedDirective::Stay) => stay = true,
-                    // Already checked by `check_directive`.
-                    Err(_) => {}
+    let stderr = process::run(
+        invocation,
+        Some(input),
+        process::Stdout::Lines(&mut |line| {
+            match check_directive(line, RunKind::Action).outcome {
+                Outcome::Item { item, warnings } => {
+                    pushed.push(item);
+                    report.warnings.extend(warnings);
                 }
+                Outcome::Directive(directive) => {
+                    match parse_directive(0, &directive, RunKind::Action) {
+                        Ok(ParsedDirective::Notify { message }) => {
+                            report.notifications.push(message);
+                        }
+                        Ok(ParsedDirective::SetQuery { query }) => report.set_query = Some(query),
+                        Ok(ParsedDirective::Stay) => stay = true,
+                        // Already checked by `check_directive`.
+                        Err(_) => {}
+                    }
+                }
+                Outcome::Invalid(error) => report.errors.push(error),
+                Outcome::Skipped(warning) => report.warnings.push(warning),
+                Outcome::Blank => {}
             }
-            Outcome::Invalid(error) => report.errors.push(error),
-            Outcome::Skipped(warning) => report.warnings.push(warning),
-            Outcome::Blank => {}
-        }
-    })
+        }),
+    )
     .await?;
     report.stderr = stderr;
     report.result = if !pushed.is_empty() {

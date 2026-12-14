@@ -439,3 +439,24 @@ async fn valid_directive_in_a_source_is_delivered() {
     let (_, lines) = collect(&sandbox.source(&["hello"])).await;
     assert!(matches!(&lines[0].outcome, Outcome::Directive(d) if d.name == "notify"));
 }
+
+/// The launcher spawns runs on a multi-threaded runtime.
+#[allow(dead_code, clippy::let_underscore_future)]
+fn runs_are_send(invocation: &Invocation, items: &[Item]) {
+    fn is_send<T: Send>(_: &T) {}
+    let source = run_source(invocation, |_| {});
+    is_send(&source);
+    let action = run_action(invocation, items);
+    is_send(&action);
+    let raw = run_source_raw(invocation);
+    is_send(&raw);
+}
+
+#[tokio::test]
+async fn raw_output() {
+    let sandbox = Sandbox::new();
+    let invocation = sandbox.sh(r#"printf '[\n  {"a": 1}\n]\n'; echo warn >&2"#);
+    let (out, stderr) = run_source_raw(&invocation).await.unwrap();
+    assert_eq!(String::from_utf8(out).unwrap(), "[\n  {\"a\": 1}\n]\n");
+    assert_eq!(stderr, "warn\n");
+}

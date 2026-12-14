@@ -22,10 +22,15 @@
 //! ```
 
 pub mod builtins;
+pub mod cache;
 pub mod config;
 pub mod environment;
+pub mod frecency;
 pub mod item;
 pub mod jsonl;
+pub mod mapping;
+pub mod matcher;
 pub mod protocol;
+pub mod ranking;
 mod suggest;
 pub mod template;

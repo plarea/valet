@@ -10,12 +10,25 @@ use tokio::process::{ChildStdin, Command};
 use super::{Exit, Invocation, PROTOCOL_VERSION, RunError, STDERR_LIMIT, resolve_program};
 use crate::jsonl::{Line, LineAccumulator, LineParser};
 
-/// Runs `invocation`, writing `stdin` to it if given, and calls `on_line`
-/// for each line of stdout. Returns the end of stderr on success.
+/// Where a run's stdout goes.
+pub(super) enum Stdout<'a> {
+    /// Parsed line by line as it arrives.
+    Lines(&'a mut (dyn FnMut(Line) + Send)),
+    /// Collected whole, failing beyond `limit` bytes.
+    Raw {
+        /// The output.
+        buf: &'a mut Vec<u8>,
+        /// The most bytes accepted.
+        limit: usize,
+    },
+}
+
+/// Runs `invocation`, writing `stdin` to it if given, and sends stdout to
+/// `out`. Returns the end of stderr on success.
 pub(super) async fn run(
     invocation: &Invocation,
     stdin: Option<Vec<u8>>,
-    on_line: &mut dyn FnMut(Line),
+    out: Stdout<'_>,
 ) -> Result<String, RunError> {
     let program_name = invocation.argv.first().cloned().unwrap_or_default();
     let program = resolve_program(&program_name, &invocation.env)?;
@@ -68,7 +81,7 @@ pub(super) async fn run(
 
     let work = async {
         let (read, stderr, ()) = tokio::join!(
-            read_lines(stdout, on_line),
+            read_stdout(stdout, out),
             drain(stderr),
             write_input(stdin_pipe, stdin)
         );
@@ -99,9 +112,29 @@ pub(super) async fn run(
     }
 }
 
+async fn read_stdout(stdout: impl AsyncRead + Unpin, out: Stdout<'_>) -> io::Result<()> {
+    match out {
+        Stdout::Lines(on_line) => read_lines(stdout, on_line).await,
+        Stdout::Raw { buf, limit } => {
+            let limit_u64 = u64::try_from(limit).unwrap_or(u64::MAX);
+            stdout
+                .take(limit_u64.saturating_add(1))
+                .read_to_end(buf)
+                .await?;
+            if buf.len() > limit {
+                return Err(io::Error::other(format!(
+                    "output is larger than {} MiB",
+                    limit / (1024 * 1024)
+                )));
+            }
+            Ok(())
+        }
+    }
+}
+
 async fn read_lines(
     stdout: impl AsyncRead + Unpin,
-    on_line: &mut dyn FnMut(Line),
+    on_line: &mut (dyn FnMut(Line) + Send),
 ) -> io::Result<()> {
     let mut reader = BufReader::new(stdout);
     let mut parser = LineParser::new();
