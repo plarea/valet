@@ -1,6 +1,7 @@
 # Valet
 
 [![CI](https://github.com/plarea/valet/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/plarea/valet/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/github/license/plarea/valet)](LICENSE)
 
 A keyboard launcher for macOS, configured in plain text. Commands pair a
 source of items (installed apps, clipboard history, browser tabs, or any
